@@ -13,7 +13,7 @@
 > [H3C-RT3000-Product-R1](https://github.com/FlyFish-go/H3C-RT3000-Product-R1) 的 QSDK 固件（r14）。
 > 问题和测试结果请提 [Issue](https://github.com/FlyFish-go/H3C-Magic-NSS/issues)。
 
-当前测试版 **v0.1.0-pre.7**：跟进上游 `ipq50xx-2026.11.24`（内核 6.18.64、NSS 接管和 MDIO 修复），在线更新支持全部硬件系列，NX54 可直接用原厂网页刷入。**本版没有实机测试**，请按硬件系列在 Issue 里报告结果。
+当前测试版 **v0.1.0-pre.8**：在 pre.7（上游 `ipq50xx-2026.11.24`）的基础上，加入刷了 [IPQ50XX-Uboot](https://github.com/FlyFish-go/IPQ50XX-Uboot) 的其他 IPQ50xx 机型：联通 VS010 / 电信 CMLYQ706X、岭雁 LYW-30M、TCL T30 Pro（1A 和 1.5A 同一个镜像，开机按 ART 选 2.4G 板文件）、航芯 HW3000B1、中国移动 RAX3000Q(Y)、MR3000D-CI、PZ-L8（只有有线）、小米 CR8806、锐捷 RG-MA3063（两版主板同一个镜像，2.4G 换成原厂板文件）。H3C 五个系列和 pre.7 相同。**新机型都没有实机测试**（VS010 有群友在用，日常使用正常），请按下面的表选镜像，测试结果请提 Issue。
 
 ## 和 kuncy7 上游的区别
 
@@ -29,7 +29,7 @@
 - 「端口流量」面板（状态 → 概览）：NSS 接管后接口统计不再计数，面板改读交换芯片和网卡的硬件计数器。
 - 每个版本发布自己的软件仓库（内核模块、`libstdcpp6` 等工具链库、本树的软件包），镜像默认使用它。
 - 仓库里还有官方源没有的代理插件：OpenClash（`apk add luci-app-openclash`）和 PassWall（`apk add h3c-passwall`，连同 Xray 和透明代理需要的组件一次装好）。
-- 在线更新：「系统 → 备份/升级 → 在线更新」检测、下载、校验并安装新版本（从 pre.7 起支持 HW-A/B/C/D 和 NX54，默认不自动检测）。
+- 在线更新：「系统 → 备份/升级 → 在线更新」检测、下载、校验并安装新版本（HW-A/B/C/D、NX54 从 pre.7 起，其他机型从 pre.8 起；默认不自动检测）。
 
 这些改动会继续提交给上游；上游合并后这里也会跟进。
 
@@ -42,8 +42,18 @@
 | HW-C | `h3c_magic-rc3000-v3` |
 | HW-D | `h3c_magic-nx30` |
 | NX54 | `h3c_magic-nx54` |
+| 联通 VS010 / 电信 CMLYQ706X（板号 MP02.1） | `cucc_vs010` |
+| 岭雁 LYW-30M | `lingyan_lyw-30m` |
+| TCL T30 Pro 1A / 1.5A | `tcl_t30-pro` |
+| 航芯 HW3000B1 | `hangxin_hw3000b1` |
+| 中国移动 RAX3000Q / RAX3000QY | `cmcc_rax3000q` |
+| 中国移动 MR3000D-CI | `cmcc_mr3000d-ci` |
+| 中国移动 PZ-L8（只有有线） | `cmcc_pz-l8` |
+| 小米 CR8806 | `xiaomi_cr8806` |
+| 锐捷 RG-MA3063（两版主板） | `ruijie_rg-ma3063` |
 
-硬件系列看 [H3C-NX30-Uboot](https://github.com/FlyFish-go/H3C-NX30-Uboot) 救援页的系统信息。同一个零售型号可能是不同的硬件系列，**不要按型号选镜像**。
+H3C 的硬件系列看 [H3C-NX30-Uboot](https://github.com/FlyFish-go/H3C-NX30-Uboot) 救援页的系统信息。同一个零售型号可能是不同的硬件系列，**不要按型号选镜像**。
+其他机型按型号选；VS010 只有 MP02.1 板（machid `0x8040000`）能用 `cucc_vs010`。这些机型推荐先刷 IPQ50XX-Uboot（v0.2.0 或更新）再用救援页安装，固件本身也能由原厂 U-Boot 启动（未验证）。
 
 ## 安装
 
@@ -104,5 +114,7 @@ install from the official feeds, and each release publishes its own package repo
 toolchain libraries such as libstdcpp6) on GitHub Pages, which the image uses instead of the official
 target feed. Defaults are the QSDK ones: LAN 192.168.10.1, Wi-Fi `OpenWrt` / `OpenWrt-5G` with key
 `12345678`, country CN - change the passwords. Preview quality: report issues here.
+
+pre.8 keeps the pre.7 base (kuncy7 `ipq50xx-2026.11.24`; H3C groups unchanged) and adds the other IPQ50xx boards that run IPQ50XX-Uboot: CUCC VS010 / CMLYQ706X, Lingyan LYW-30M, TCL T30 Pro (1A and 1.5A in one image; the 2.4 GHz board file is picked at boot from the ART), Hangxin HW3000B1, CMCC RAX3000Q(Y), MR3000D-CI and PZ-L8 (wired only), Xiaomi CR8806 and Ruijie RG-MA3063 (both board revisions in one image, stock 2.4 GHz board file). None of the new boards is tested on hardware yet, except that VS010 users report it runs fine. The V3 RG-MA3063 port follows dnovx/OpenWrt-Ruijie-RG-MA3063.
 
 pre.7 moves to kuncy7 `ipq50xx-2026.11.24` (kernel 6.18.64, NSS handover and MDIO fixes), where the H3C Magic boards and the NX54 are now merged; online update covers every group, and an NX54 installs from the stock web UI with `NX54-stock-web.bin` (or from the `nx54-test.1` U-Boot rescue page). Overseas NX54-EU units need the test image in `nx54-eu-test.1`. Not tested on hardware. Thanks to Art-Chen/openwrt-h3c_nx54 for the BDF conversion reference.
