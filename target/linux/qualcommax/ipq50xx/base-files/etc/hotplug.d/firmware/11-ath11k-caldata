@@ -34,12 +34,13 @@ case "$FIRMWARE" in
 		ath11k_remove_regdomain
 		;;
 	cmcc,rax3000q)
-		# A known unit has no MAC in ART (all 0xff); on such
-		# units the MAC is random.
+		# Raw extract, no MAC patch and no macflag: on this board the
+		# bytes ath11k_patch_mac rewrites (0x0e-0x13) belong to the RF
+		# tables, and the Q6 firmware then asserts in phyrf_reset.c on
+		# both radios (wmi unified ready -110). The stock firmware
+		# loads the blob unchanged. Found by ruoshui66697/openwrt-main-
+		# cmcc-rax3000q-618nss. The radios get their MACs from ath11k.
 		caldata_extract "0:art" 0x1000 0x20000
-		wlan_mac=$(mtd_get_mac_binary "0:art" 0xc)
-		ath11k_patch_mac $wlan_mac 0
-		ath11k_set_macflag
 		;;
 	cucc,vs010)
 		caldata_extract "0:art" 0x1000 0x20000
@@ -229,10 +230,8 @@ case "$FIRMWARE" in
 		ath11k_set_macflag
 		;;
 	cmcc,rax3000q)
+		# Raw extract only, see the IPQ5018 case above.
 		caldata_extract "0:art" 0x26800 0x20000
-		wlan_mac=$(mtd_get_mac_binary "0:art" 0x12)
-		ath11k_patch_mac $wlan_mac 0
-		ath11k_set_macflag
 		;;
 	cucc,vs010)
 		caldata_extract "0:art" 0x26800 0x20000
