@@ -676,6 +676,19 @@ platform_do_upgrade() {
 		# The stock bootipq loader picks the A/B slot from BOOTCONFIG,
 		# not from U-Boot env: always rewrite the OpenWrt "rootfs"
 		# partition in place.
+		case "$(board_name)" in
+		cmcc,mr3000d-ci|\
+		cmcc,rax3000q)
+			# As in the Elecom case these came from: with the stock
+			# U-Boot, a bootdelay of 0 leaves no way to stop it on
+			# the serial console.
+			local delay
+
+			delay=$(fw_printenv -n bootdelay 2>/dev/null)
+			[ -z "$delay" ] || [ "$delay" -eq "0" ] && \
+				fw_setenv bootdelay 3
+			;;
+		esac
 		CI_UBIPART="rootfs"
 		nand_do_upgrade "$1"
 		;;
