@@ -407,7 +407,6 @@ platform_do_upgrade() {
 	cudy,p5)
 		cudy_p5_do_upgrade "$1"
 		;;
-	cmcc,pz-l8|\
 	elecom,wrc-x3000gs2|\
 	elecom,wrc-x3000gst2|\
 	iodata,wn-dax3000gr)
@@ -667,6 +666,7 @@ platform_do_upgrade() {
 		nand_do_upgrade "$1"
 		;;
 	cmcc,mr3000d-ci|\
+	cmcc,pz-l8|\
 	cmcc,rax3000q|\
 	cucc,vs010|\
 	hangxin,hw3000b1|\
@@ -678,6 +678,7 @@ platform_do_upgrade() {
 		# partition in place.
 		case "$(board_name)" in
 		cmcc,mr3000d-ci|\
+		cmcc,pz-l8|\
 		cmcc,rax3000q)
 			# As in the Elecom case these came from: with the stock
 			# U-Boot, a bootdelay of 0 leaves no way to stop it on
