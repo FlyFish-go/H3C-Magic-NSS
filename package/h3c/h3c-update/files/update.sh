@@ -57,6 +57,7 @@ group() {
 	cucc,vs010) echo VS010 ;;
 	hangxin,hw3000b1) echo HW3000B1 ;;
 	lingyan,lyw-30m) echo LYW-30M ;;
+	ruijie,rg-ma3063) echo MA3063 ;;
 	tcl,t30-pro) echo T30-Pro ;;
 	esac
 }

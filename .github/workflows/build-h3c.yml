@@ -228,7 +228,7 @@ jobs:
               [ -s "$f" ] || { echo "::error::missing $f"; exit 1; }
             done
           done
-          for dev in cmcc_mr3000d-ci cmcc_rax3000q cucc_vs010 lingyan_lyw-30m tcl_t30-pro hangxin_hw3000b1; do
+          for dev in cmcc_mr3000d-ci cmcc_rax3000q cucc_vs010 lingyan_lyw-30m ruijie_rg-ma3063 tcl_t30-pro hangxin_hw3000b1; do
             for s in factory.ubi sysupgrade.bin; do
               f="$T/openwrt-qualcommax-ipq50xx-${dev}-squashfs-${s}"
               [ -s "$f" ] || { echo "::error::missing $f"; exit 1; }
@@ -249,7 +249,7 @@ jobs:
           T="bin/targets/${TARGET}"
           mkdir -p out
           cp "$T"/openwrt-qualcommax-ipq50xx-h3c_magic-*-squashfs-* out/
-          for dev in cmcc_mr3000d-ci cmcc_rax3000q cucc_vs010 lingyan_lyw-30m tcl_t30-pro hangxin_hw3000b1; do
+          for dev in cmcc_mr3000d-ci cmcc_rax3000q cucc_vs010 lingyan_lyw-30m ruijie_rg-ma3063 tcl_t30-pro hangxin_hw3000b1; do
             cp "$T"/openwrt-qualcommax-ipq50xx-${dev}-squashfs-* out/
           done
           cp "$T"/*.manifest out/ 2>/dev/null || true
