@@ -351,6 +351,7 @@ define Device/xiaomi_cr8806
 	SOC := ipq5018
 	BLOCKSIZE := 128k
 	PAGESIZE := 2048
+	IMAGE_SIZE := 36864k
 	NAND_SIZE := 128m
 	DEVICE_PACKAGES := \
 		ath11k-firmware-ipq5018-qcn6122 \

@@ -59,6 +59,7 @@ group() {
 	lingyan,lyw-30m) echo LYW-30M ;;
 	ruijie,rg-ma3063) echo MA3063 ;;
 	tcl,t30-pro) echo T30-Pro ;;
+	xiaomi,cr8806) echo CR8806 ;;
 	esac
 }
 
