@@ -199,6 +199,18 @@ define ipq-wifi-install-ath12-one-to
   $(INSTALL_DATA) $(1) $(2)/lib/firmware/ath12k/$(3)/board-2.bin
 endef
 
+# Alternative IPQ5018 board files, for boards that ship one image for
+# several hardware revisions and choose the 2.4 GHz board file at boot from
+# the ART calibration data (see 81_ath11k_board_select in the target's
+# base-files). alt-<board>-<variant>.ipq5018 is installed as
+# /lib/firmware/ath11k/IPQ5018/hw1.0/alt/<variant>/board-2.bin, next to the
+# default board-2.bin, which is left untouched. Only .ipq5018 is handled:
+# this boot-time selection is specific to the IPQ5018 2.4 GHz board data.
+define ipq-wifi-install-alt-ipq5018
+  $(INSTALL_DIR)  $(2)/lib/firmware/ath11k/IPQ5018/hw1.0/alt/$(patsubst alt-$(3)-%.ipq5018,%,$(notdir $(1)))
+  $(INSTALL_DATA) $(1) $(2)/lib/firmware/ath11k/IPQ5018/hw1.0/alt/$(patsubst alt-$(3)-%.ipq5018,%,$(notdir $(1)))/board-2.bin
+endef
+
 define ipq-wifi-install-one
   $(if $(filter $(suffix $(1)),.QCA4019 .qca4019),\
     $(call ipq-wifi-install-one-to,$(1),$(2),QCA4019/hw1.0),\
@@ -254,6 +266,8 @@ Do not install it for any other device!
   define Package/ipq-wifi-$(1)/install-overlay
     $$$$(foreach IPQ_WIFI_BOARD_FILE,$$$$(wildcard $(PKG_BUILD_DIR)/board-$(1).*),\
       $$$$(call ipq-wifi-install-one,$$$$(IPQ_WIFI_BOARD_FILE),$$(1)))
+	$$$$(foreach IPQ_WIFI_ALT_BOARD_FILE,$$$$(wildcard $(PKG_BUILD_DIR)/alt-$(1)-*.ipq5018),\
+	  $$$$(call ipq-wifi-install-alt-ipq5018,$$$$(IPQ_WIFI_ALT_BOARD_FILE),$$(1),$(1)))
   endef
 
   PREV_BOARD+=ipq-wifi-$(1)

@@ -17,6 +17,9 @@
  * the IPQ5018 GE PHY (MDIO address 7) on GMAC0, but what it is wired to is
  * not known: it is kept and declared as lan4 (not confirmed on hardware
  * whether a panel jack is connected to it).
+ *
+ * The 1.5A revision uses the same image; its 2.4 GHz board file is chosen
+ * at boot from the ART data by 81_ath11k_board_select.
  */
 
 / {
