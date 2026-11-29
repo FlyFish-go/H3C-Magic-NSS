@@ -407,7 +407,6 @@ platform_do_upgrade() {
 	cudy,p5)
 		cudy_p5_do_upgrade "$1"
 		;;
-	cmcc,mr3000d-ci|\
 	cmcc,pz-l8|\
 	elecom,wrc-x3000gs2|\
 	elecom,wrc-x3000gst2|\
@@ -667,6 +666,7 @@ platform_do_upgrade() {
 		remove_oem_ubi_volume kernel
 		nand_do_upgrade "$1"
 		;;
+	cmcc,mr3000d-ci|\
 	cmcc,rax3000q|\
 	cucc,vs010|\
 	hangxin,hw3000b1|\
