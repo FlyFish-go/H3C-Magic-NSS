@@ -15,6 +15,7 @@ cucc,vs010|\
 hangxin,hw3000b1|\
 lingyan,lyw-30m|\
 ruijie,rg-ma3063|\
+ruijie,rg-ma3063-v3|\
 tcl,t30-pro|\
 xiaomi,cr8806|\
 h3c,magic-nx30|\
@@ -39,7 +40,7 @@ cmcc,rax3000q) h3c_hostname=RAX3000Q ;;
 cucc,vs010) h3c_hostname=VS010 ;;
 hangxin,hw3000b1) h3c_hostname=HW3000B1 ;;
 lingyan,lyw-30m) h3c_hostname=LYW-30M ;;
-ruijie,rg-ma3063) h3c_hostname=RG-MA3063 ;;
+ruijie,rg-ma3063|ruijie,rg-ma3063-v3) h3c_hostname=RG-MA3063 ;;
 tcl,t30-pro) h3c_hostname=T30-Pro ;;
 xiaomi,cr8806) h3c_hostname=CR8806 ;;
 *) h3c_hostname=H3C-Magic ;;

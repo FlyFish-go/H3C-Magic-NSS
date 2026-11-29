@@ -77,6 +77,17 @@ case "$FIRMWARE" in
 		ath11k_patch_mac $wlan_mac 0
 		ath11k_set_macflag
 		;;
+	ruijie,rg-ma3063-v3)
+		# AP-MP03.5-C1 (V3), values from the dnovx port: calibration at
+		# 0x1000, 2.4 GHz MAC from ART 0x6. The board file is the OEM
+		# bdwlan.b23 unchanged (0x45c = 0x03, which dnovx measured on
+		# hardware), so nothing is patched at 0x45c. Not confirmed on
+		# our unit.
+		caldata_extract "0:art" 0x1000 0x20000
+		wlan_mac=$(mtd_get_mac_binary "0:art" 0x6)
+		ath11k_patch_mac $wlan_mac 0
+		ath11k_set_macflag
+		;;
 	glinet,gl-x2000)
 		caldata_extract "0:art" 0x1000 0x20000
 		ath11k_patch_mac $(macaddr_add $(mtd_get_mac_binary "0:art" 0x6) 2) 0
@@ -273,6 +284,16 @@ case "$FIRMWARE" in
 		wlan_mac=$(macaddr_add $(mtd_get_mac_ascii 0:appsblenv eth1addr) 3)
 		ath11k_patch_mac $wlan_mac 0
 		ath11k_remove_regdomain
+		ath11k_set_macflag
+		;;
+	ruijie,rg-ma3063-v3)
+		# AP-MP03.5-C1 (V3): calibration at 0x26800, 5 GHz MAC from
+		# ART 0x0 + 2, as in the dnovx DTS (macaddr_art_eth with
+		# mac-address-increment 2). dnovx does not remove the regdomain,
+		# and neither do we. Not confirmed on our unit.
+		caldata_extract "0:art" 0x26800 0x20000
+		wlan_mac=$(macaddr_add $(mtd_get_mac_binary "0:art" 0x0) 2)
+		ath11k_patch_mac $wlan_mac 0
 		ath11k_set_macflag
 		;;
 	linksys,mr2000|\

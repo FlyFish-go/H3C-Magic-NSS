@@ -315,12 +315,22 @@ define Device/glinet_gl-b3000
 endef
 TARGET_DEVICES += glinet_gl-b3000
 
+# One image for both board revisions: the FIT carries the MP02.1 DTB as
+# config@mp02.1 and the AP-MP03.5-C1 ("V3") DTB as config@mp03.5-c1, and the
+# stock bootipq loader picks the configuration named after the SoC machid.
+# The default stays config@mp02.1; KERNEL_INITRAMFS follows KERNEL (the
+# Device/Default value), so the initramfs image carries both DTBs as well.
 define Device/ruijie_rg-ma3063
 	$(call Device/FitImageLzma)
 	$(call Device/UbiFit)
+	KERNEL = kernel-bin | lzma | h3c-fit lzma
+	H3C_FIT_CONFIGS = config@mp02.1=ipq5018-rg-ma3063 \
+		config@mp03.5-c1=ipq5018-rg-ma3063-v3
+	DEVICE_DTS += $$(foreach c,$$(H3C_FIT_CONFIGS),$$(word 2,$$(subst =, ,$$(c))))
 	DEVICE_VENDOR := Ruijie
 	DEVICE_MODEL := RG-MA3063
 	DEVICE_DTS_CONFIG := config@mp02.1
+	SUPPORTED_DEVICES += ruijie,rg-ma3063-v3
 	SOC := ipq5018
 	BLOCKSIZE := 128k
 	PAGESIZE := 2048

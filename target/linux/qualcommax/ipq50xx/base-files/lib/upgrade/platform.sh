@@ -672,6 +672,7 @@ platform_do_upgrade() {
 	hangxin,hw3000b1|\
 	lingyan,lyw-30m|\
 	ruijie,rg-ma3063|\
+	ruijie,rg-ma3063-v3|\
 	tcl,t30-pro)
 		# The stock bootipq loader picks the A/B slot from BOOTCONFIG,
 		# not from U-Boot env: always rewrite the OpenWrt "rootfs"

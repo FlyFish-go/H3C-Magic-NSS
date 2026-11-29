@@ -31,6 +31,9 @@ ipq50xx_setup_interfaces()
 	ruijie,rg-ma3063)
 		ucidef_set_interfaces_lan_wan "lan2 lan3 lan4" "wan"
 		;;
+	ruijie,rg-ma3063-v3)
+		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3" "wan"
+		;;
 	glinet,gl-x2000)
 		ucidef_set_interfaces_lan_wan "lan" "wan"
 		;;
@@ -130,6 +133,20 @@ ipq50xx_setup_macs()
 		[ -n "$label_mac" ] || return
 		ucidef_set_interface_macaddr "wan" "$label_mac"
 		ucidef_set_interface_macaddr "lan" "$(macaddr_add "$label_mac" 1)"
+		ucidef_set_network_device_mac "eth1" "$(macaddr_add "$label_mac" 1)"
+		ucidef_set_label_macaddr "$label_mac"
+		;;
+	ruijie,rg-ma3063-v3)
+		# The dnovx port (AP-MP03.5-C1) takes the base MAC from U-Boot
+		# ethaddr in 0:APPSBLENV; WAN is GMAC0's GE PHY (netdev 'wan',
+		# renamed by its DTS label) and LAN the QCA8337 trunk eth1.
+		# Not confirmed on our unit. If ethaddr cannot be read the DTS
+		# nvmem MACs from 0:art stay in force.
+		label_mac=$(mtd_get_mac_ascii 0:APPSBLENV ethaddr)
+		[ -n "$label_mac" ] || return 0
+		ucidef_set_interface_macaddr "wan" "$label_mac"
+		ucidef_set_interface_macaddr "lan" "$(macaddr_add "$label_mac" 1)"
+		ucidef_set_network_device_mac "wan" "$label_mac"
 		ucidef_set_network_device_mac "eth1" "$(macaddr_add "$label_mac" 1)"
 		ucidef_set_label_macaddr "$label_mac"
 		;;
