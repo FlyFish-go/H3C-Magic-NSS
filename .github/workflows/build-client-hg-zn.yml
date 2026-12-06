@@ -103,6 +103,7 @@ jobs:
           CONFIG_PACKAGE_easytier-noweb=y
           CONFIG_PACKAGE_luci-app-easytier=y
           CONFIG_PACKAGE_zram-swap=y
+          # CONFIG_RUBY_ENABLE_YJIT is not set
           C
           sed -i 's/^ *//' .config
           cp .config seed.config
@@ -111,6 +112,7 @@ jobs:
             grep -qxF "$req" .config || { echo "::error::defconfig dropped $req"; exit 1; }
           done
           ! grep -qx 'CONFIG_PACKAGE_dnsmasq=y' .config
+          ! grep -qE '^CONFIG_RUBY_ENABLE_(YJIT|ZJIT)=y' .config
           grep -E 'NSS_FIRMWARE_VERSION|TARGET_qualcommax_ipq60xx_DEVICE' .config | grep '=y'
           ./scripts/diffconfig.sh >diffconfig-client-hg-zn.txt
 
