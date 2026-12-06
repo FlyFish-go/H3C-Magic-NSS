@@ -67,9 +67,9 @@ jobs:
           [ "$dropped" = 0 ]
           # dnsmasq-full replaces dnsmasq (the plain one is hidden, not "not set")
           grep -qx 'CONFIG_PACKAGE_dnsmasq-full=y' .config
-          ! grep -qx 'CONFIG_PACKAGE_dnsmasq=y' .config
-          ! grep -qE '^CONFIG_RUBY_ENABLE_(YJIT|ZJIT)=y' .config
-          ! grep -qE '^CONFIG_PACKAGE_rust=' .config
+          if grep -qx 'CONFIG_PACKAGE_dnsmasq=y' .config; then echo "::error::plain dnsmasq is selected"; exit 1; fi
+          if grep -qE '^CONFIG_RUBY_ENABLE_(YJIT|ZJIT)=y' .config; then echo "::error::Ruby YJIT/ZJIT is enabled"; exit 1; fi
+          if grep -qE '^CONFIG_PACKAGE_rust=' .config; then echo "::error::rust is selected"; exit 1; fi
           ./scripts/diffconfig.sh >diffconfig-client-hg.txt
           cp .config config-release
 
@@ -138,11 +138,14 @@ jobs:
             [ -s "$f" ] || { echo "::error::missing $f"; exit 1; }
             cp "$f" out/
           done
-          m=$(ls "$T"/*mr3000d-ci*.manifest)
+          # MULTI_PROFILE: the manifest is named after the target, not the device
+          ms=("$T"/*.manifest)
+          [ "${#ms[@]}" -eq 1 ] && [ -s "${ms[0]}" ] || { echo "::error::expected one manifest, got: ${ms[*]}"; exit 1; }
+          m=${ms[0]}
           for p in luci-app-openclash dnsmasq-full kmod-nft-tproxy easytier-noweb luci-app-easytier conntrack; do
             grep -q "^$p " "$m" || { echo "::error::$p not in the image"; exit 1; }
           done
-          ! grep -q '^h3c-update ' "$m"
+          if grep -q '^h3c-update ' "$m"; then echo "::error::h3c-update is in the image"; exit 1; fi
           cp "$m" config-release diffconfig-client-hg.txt baked-files.sha256 out/
           (cd out && sha256sum * >SHA256SUMS)
           ls -la out
