@@ -10,6 +10,7 @@ on:
   workflow_dispatch:
   push:
     branches: [client/hg]
+    paths: [.github/workflows/build-client-hg.yml, .github/ci/ipq50xx/client-hg.config]
 
 permissions:
   contents: read
