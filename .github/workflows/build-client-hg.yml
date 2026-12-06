@@ -63,8 +63,11 @@ jobs:
           while IFS= read -r req; do
             grep -qxF "$req" .config || { echo "::error::defconfig dropped $req"; dropped=1; }
           done < <(grep -hE '^CONFIG_[A-Za-z0-9_-]+=|^# CONFIG_PACKAGE_[A-Za-z0-9_-]+ is not set' "${CI_DIR}/client-hg.config" \
-                   | grep -v 'wpad-basic-mbedtls is not set')
+                   | grep -v -e 'wpad-basic-mbedtls is not set' -e 'dnsmasq is not set')
           [ "$dropped" = 0 ]
+          # dnsmasq-full replaces dnsmasq (the plain one is hidden, not "not set")
+          grep -qx 'CONFIG_PACKAGE_dnsmasq-full=y' .config
+          ! grep -qx 'CONFIG_PACKAGE_dnsmasq=y' .config
           ./scripts/diffconfig.sh >diffconfig-client-hg.txt
           cp .config config-release
 

@@ -110,6 +110,7 @@ jobs:
           for req in $(grep -E '^CONFIG_' seed.config); do
             grep -qxF "$req" .config || { echo "::error::defconfig dropped $req"; exit 1; }
           done
+          ! grep -qx 'CONFIG_PACKAGE_dnsmasq=y' .config
           grep -E 'NSS_FIRMWARE_VERSION|TARGET_qualcommax_ipq60xx_DEVICE' .config | grep '=y'
           ./scripts/diffconfig.sh >diffconfig-client-hg-zn.txt
 
