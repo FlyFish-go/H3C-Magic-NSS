@@ -7,6 +7,11 @@ name: Build client-hg image (ZN M2, LiBwrt)
 
 on:
   workflow_dispatch:
+    inputs:
+      reserve_bad_ram:
+        description: "Reserve 0x53000000+16M (only our hand-upgraded 512M unit)"
+        type: boolean
+        default: false
   push:
     branches: [client/hg]
     paths: [.github/workflows/build-client-hg-zn.yml]
@@ -22,6 +27,7 @@ env:
   MIHOMO_VER: v1.19.34
   MIHOMO_SHA256: daaf78a6240a282cdfd75bcbf98fe321f6bd52765cc29e79f344191198f0b50f
   W: /mnt/libwrt
+  BADRAM: ${{ inputs.reserve_bad_ram && '1' || '0' }}
 
 jobs:
   build:
@@ -67,6 +73,31 @@ jobs:
           open(p, "w").write(s.replace(anchor, anchor + add))
           PY
           sed -n '/^platform_do_upgrade/,+8p' "$f"
+
+      # Optional, off by default: only for our own ZN M2 that was upgraded to
+      # 512 MiB by hand. Its DRAM has a defective column: bit 1 at offset 0x2a50
+      # of every 16 KiB in 0x53000000-0x53ffffff cannot hold a 1 (measured in
+      # U-Boot: 00/55 fills stay intact, ff/aa lose bit 1 in all 1024 periods,
+      # warm or cold). The node keeps the kernel off that 16 MiB.
+      - name: Reserve the bad 16 MiB on zn,m2 (optional)
+        if: env.BADRAM == '1'
+        run: |
+          set -euo pipefail
+          f="$W/target/linux/qualcommax/files/arch/arm64/boot/dts/qcom/ipq6000-m2.dts"
+          python3 - "$f" <<'PY'
+          import sys
+          p = sys.argv[1]; s = open(p).read()
+          anchor = '\tcompatible = "zn,m2", "qcom,ipq6018";\n'
+          add = ('\n\treserved-memory {\n'
+                 '\t\tbad_ram: bad-ram@53000000 {\n'
+                 '\t\t\treg = <0x0 0x53000000 0x0 0x1000000>;\n'
+                 '\t\t\tno-map;\n'
+                 '\t\t};\n'
+                 '\t};\n')
+          assert s.count(anchor) == 1 and "bad-ram@" not in s
+          open(p, "w").write(s.replace(anchor, anchor + add))
+          PY
+          grep -n -A6 'reserved-memory' "$f"
 
       - name: Feeds
         run: |
@@ -164,12 +195,18 @@ jobs:
           for p in luci-app-openclash dnsmasq-full kmod-nft-tproxy easytier-noweb luci-app-easytier conntrack; do
             grep -q "^$p " "$m" || { echo "::error::$p not in the image"; exit 1; }
           done
+          d=$(find build_dir/target-*/linux-qualcommax_ipq60xx -name 'ipq6000-m2.dtb' | head -1)
+          if [ "$BADRAM" = 1 ]; then
+            [ -n "$d" ] && grep -q 'bad-ram@53000000' "$d" || { echo "::error::bad-ram node missing from the zn,m2 DTB"; exit 1; }
+          else
+            [ -n "$d" ] && ! grep -q 'bad-ram@' "$d" || { echo "::error::bad-ram node in a default zn,m2 DTB"; exit 1; }
+          fi
           cp "$m" .config diffconfig-client-hg-zn.txt baked-files.sha256 "$GITHUB_WORKSPACE/out/"
           cp target/linux/qualcommax/ipq60xx/base-files/lib/upgrade/platform.sh "$GITHUB_WORKSPACE/out/platform.sh.txt"
           cd "$GITHUB_WORKSPACE/out" && sha256sum * >SHA256SUMS && ls -la
 
       - uses: actions/upload-artifact@v7
         with:
-          name: client-hg-zn-m2
+          name: client-hg-zn-m2${{ env.BADRAM == '1' && '-badram' || '' }}
           path: out
           retention-days: 14
