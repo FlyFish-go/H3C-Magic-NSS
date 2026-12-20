@@ -15,6 +15,17 @@
 
 当前测试版 **v0.1.0-pre.8**：在 pre.7（上游 `ipq50xx-2026.11.24`）的基础上，加入刷了 [IPQ50XX-Uboot](https://github.com/FlyFish-go/IPQ50XX-Uboot) 的其他 IPQ50xx 机型：联通 VS010 / 电信 CMLYQ706X、岭雁 LYW-30M、TCL T30 Pro（1A 和 1.5A 同一个镜像，开机按 ART 选 2.4G 板文件）、航芯 HW3000B1、中国移动 RAX3000Q(Y)、MR3000D-CI、PZ-L8（只有有线）、小米 CR8806、锐捷 RG-MA3063（两版主板同一个镜像，2.4G 换成原厂板文件）。H3C 五个系列和 pre.7 相同。**新机型都没有实机测试**（VS010 有群友在用，日常使用正常），请按下面的表选镜像，测试结果请提 Issue。
 
+## pre.9 开发中
+
+本分支基于 [上游 c68836688b](https://github.com/kuncy7/openwrt-nss-edma/commit/c68836688bd865ace0fc4a42d1ebbf87431498b5)，内核更新到 6.18.67。沿用 pre.8 的机型列表、NSS 固件 12.2-156 和 Wi-Fi 加速默认设置。
+
+- RAX3000Q 双频直接读取原厂校准数据，避免改写射频参数引起无线固件反复重启。待故障机复测。
+- 关闭 Wi-Fi 加速时仍为有线 NSS 分配缓冲，并在加载 ECM 前启用连接跟踪事件。512 MB 机型由 ath11k 自动选择 512M 内存配置。
+- 可用 `nss.general.tcp_denied_ports` 和 `nss.general.udp_denied_ports` 指定交给 Linux 处理的端口。每种协议最多 32 个单独端口，源端口或目的端口匹配即生效，支持 IPv4 和 IPv6。保存 UCI 设置后执行 `/etc/init.d/nss reload`，列表有变化时会重建加速规则。
+- 普通 802.11s 组网已内置 `wpad-mesh-mbedtls`。需要 B.A.T.M.A.N. advanced 的用户，等 pre.9 镜像和对应软件源发布后，可在 pre.9 上用 `apk update && apk add kmod-batman-adv batctl-default luci-proto-batman-adv` 安装。不要跨版本安装内核模块。
+
+[NX54 早期批次 2.4 GHz 认证问题](https://github.com/FlyFish-go/H3C-Magic-NSS/issues/9)和 [5 GHz Mesh 断流](https://github.com/FlyFish-go/H3C-Magic-NSS/issues/10)仍在跟踪。
+
 ## 和 kuncy7 上游的区别
 
 - HW-A/B/C/D 和 NX54 的板级支持已合并进 kuncy7 上游（A-D 与 OpenWrt 上游 PR [#26453](https://github.com/openwrt/openwrt/pull/26453) 相同的板子），本仓库直接使用上游版本。
@@ -92,9 +103,12 @@ Wi-Fi 和时区都不变（从 v0.1.0-pre.1 升级仍是 `192.168.1.1`），只�
 
 ## 自己编译
 
-```
+以下命令适用于新检出的源码。已有自定义 `feeds.conf` 时请保留原文件，手动跳过当前有 Qt 循环依赖的 video 源。
+
+```sh
+[ -e feeds.conf ] || sed '/^src-git video /d' feeds.conf.default >feeds.conf
 ./scripts/feeds update -a && ./scripts/feeds install -a
-cat .github/ci/ipq50xx/common.config .github/ci/ipq50xx/kmods-extra.config .github/ci/ipq50xx/h3c.config > .config
+grep -hv '^CONFIG_KERNEL_BUILD_' .github/ci/ipq50xx/common.config .github/ci/ipq50xx/kmods-extra.config .github/ci/ipq50xx/h3c.config > .config
 make defconfig && make -j$(nproc)
 ```
 
