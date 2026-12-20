@@ -78,6 +78,15 @@ installed from the stock web UI with their `factory` image
 (`…-squashfs-factory-<model>.bin`), which the release carries next to the
 sysupgrade image; the commit that adds each board has the steps.
 
+The TP-Link Archer Air R5 v1 is installed from the stock web UI too: *Advanced ->
+System -> Firmware Update* takes
+`openwrt-qualcommax-ipq50xx-tplink_archer-air-r5-v1-squashfs-factory.bin` (tested
+on stock 1.2.2), which the `256m` group's release carries next to the sysupgrade
+image. Back to stock: hold Reset while powering on until the LED is solid red, set
+the PC to 192.168.0.10/24, open http://192.168.0.1 and upload the official TP-Link
+firmware. That recovery page checks the RSA signature, so it refuses OpenWrt
+images.
+
 The Xiaomi Mi Router AX3000T v2 is the exception for the first install: from
 stock it is installed from a RAM-booted initramfs (steps in the commit that adds
 the board; its note that upgrades must also go through the initramfs no longer
@@ -115,8 +124,8 @@ picks its own memory profile when a radio probes, from the RAM size (see
 
 | group | boards | memory profile |
 |---|---|---|
-| `std` | 512 MB and 1 GB boards (the release notes list them) | ath11k 1G (picked at boot), NSS medium |
-| `256m` | Cudy P5, H3C Magic NX30, H3C Magic RC3000 v1, v2 and v3, Ruijie RG-MA3063, TP-Link Archer AX53 v2, TP-Link Archer AX58 v2, TP-Link EX511 v2, Xiaomi CR8806 (also CR8808, CR8809, Redmi AX3000), Xiaomi Redmi AX3000 (single rootfs layout), Xiaomi Mi Router AX3000T v2 | ath11k 256M (picked at boot), NSS low |
+| `std` | 512 MB and 1 GB boards (the release notes list them) | ath11k 512M or 1G by the RAM size (picked at boot), NSS medium |
+| `256m` | Cudy P5 (also the U-Boot mod layout), H3C Magic NX30, H3C Magic RC3000 v1, v2 and v3, Mercusys MR80X v2, Ruijie RG-MA3063, TP-Link Archer Air R5 v1, TP-Link Archer AX53 v2, TP-Link Archer AX58 v2, TP-Link EX511 v2, Xiaomi CR8806 (also CR8808, CR8809, Redmi AX3000), Xiaomi Redmi AX3000 (single rootfs layout), Xiaomi Mi Router AX3000T v2 | ath11k 256M (picked at boot), NSS low |
 
 The exact configuration of each group is in `.github/ci/ipq50xx/` (`common.config`
 + `<group>.config` + `kmods-extra.config`) and, for a given release, in the
@@ -563,6 +572,7 @@ topology alone.
 | `meminfo` | *(empty; GMAC1's rings in SDRAM on the Redmi AX5400, MR5500, MX5500, AX6000, and H3C Magic NX54)* | where the firmware keeps the GMAC descriptor rings, written to `qca-nss-drv`'s `meminfo_user_config` before the core boots, e.g. `<0, gmac_tx_desc_1, SDRAM>, <0, gmac_rx_desc_1, SDRAM>`. With GMAC1's rings in the default `UTCM_SHARED` the port never starts on those five boards (`rs=0 ts=0`, `rx_fw=0`) - worth trying on any other board with that symptom. `default` keeps the firmware's placement on them. `grep gmac /sys/kernel/debug/qca-nss-drv/meminfo/core0` shows where they ended up. |
 | `fw_csum` | *(unset = off)* | `1` lets the firmware compute TX checksums and segment TSO frames for traffic the router itself sends (the glue's `fw_csum` parameter); forwarded traffic never uses either. The service writes it before any port starts, so it applies from boot. Set by hand afterwards (`/sys/module/qca_dwmac_nss/parameters/fw_csum`) it needs the GMAC's netdev taken down and up, and that closes every DSA port on it until each is brought up again. DSA ports keep the offload features they copied from the conduit when they were created, so through a switch port only the checksum is offloaded (seen on an Archer AX55: the conduit shows TSO, its ports do not); TSO needs a GMAC that is a netdev of its own. |
 | `fw_logbuf` | `256` | firmware log ring size, read at `/sys/kernel/debug/qca-nss-drv/logs` |
+| `udp_denied_ports`, `tcp_denied_ports` | *(empty)* | ports ECM does not accelerate: a connection whose source or destination port is listed stays on the Linux path, IPv4 and IPv6 alike - for traffic that software on the router has to see packet by packet (`tc`, eBPF). Lists, e.g. `uci add_list nss.general.udp_denied_ports='53'`; single ports only, at most 32 per protocol. Applied whenever ECM comes up and by `/etc/init.d/nss reload`, which also drops the existing acceleration rules (not the connections) so the change takes effect at once. |
 
 There is no runtime detach. `/etc/init.d/nss stop` prints how to disable the
 plane across reboots; returning to the host path needs a reboot.
@@ -977,6 +987,13 @@ What it needed, in this branch:
   (`nss-extra/mesh/999-992`), without which the firmware's empty path table
   never gets the paths back.
 
+## Cudy P5 U-Boot mod layout
+
+The stock layout has two 36 MiB firmware slots. The `cudy_p5-ubootmod`
+image uses one 120.25 MiB rootfs and needs the custom U-Boot. Convert the
+layout in U-Boot recovery before installing the matching image.
+See the [installation guide](https://github.com/MayorBug/ubootP5webui/blob/main/INSTALL.md).
+
 ## 256 MB boards
 
 Four IPQ5018 boards on this branch have 256 MB - the TP-Link EX511 v2
@@ -996,15 +1013,17 @@ OOM-killed the AP daemon on a single iperf3 run. What it needed, all in the bran
   n2h_wifi_pool_buf=0`, gated on `qcom,ipq5018` in the device tree's
   compatible list). The profile shipped before was QSDK's IPQ807x
   `ap-ac02` one with two digits transposed; its 4096-buffer Wi-Fi pool is
-  what produced the OOM. The script ships with `kmod-ath11k` on every
-  qualcommax target and picks the profile from `MemTotal` alone, so a
-  256 MB IPQ807x or IPQ60xx board keeps those earlier values. The counts
-  matter more than they look: every payload the firmware holds is
-  `alloc_skb(1984 + 64)` on the host, and on 64-bit that is 2368 bytes
-  with `skb_shared_info`, which kmalloc rounds up to 4096 - twice what
-  the 32-bit stock kernel pays per buffer. Watch `drv_nss_skb_count` in
-  `/sys/kernel/debug/qca-nss-drv/stats/drv` (~3250 idle, ~4500 after a
-  load run), not `Slab`.
+  what produced the OOM. `n2h_wifi_pool_buf=0` means the pool is left
+  unset: the driver takes 32 to 131072 and refuses a 0 before it reaches
+  the firmware, so the script does not write it. The script ships with
+  `kmod-ath11k` on every qualcommax target and picks the profile from
+  `MemTotal` alone, so a 256 MB IPQ807x or IPQ60xx board keeps those
+  earlier values. The counts matter more than they look: every payload the
+  firmware holds is `alloc_skb(1984 + 64)` on the host, and on 64-bit that
+  is 2368 bytes with `skb_shared_info`, which kmalloc rounds up to 4096 -
+  twice what the 32-bit stock kernel pays per buffer. Watch
+  `drv_nss_skb_count` in `/sys/kernel/debug/qca-nss-drv/stats/drv` (~3250
+  idle, ~4500 after a load run), not `Slab`.
 - **`coherent_pool=512K`** in the board DTS instead of the 2M every other
   board passes - only safe together with patch `0828` below. 2M costs
   three pools of 2 MiB, one of which doubles itself: 8 MiB.
@@ -1013,18 +1032,22 @@ OOM-killed the AP daemon on a single iperf3 run. What it needed, all in the bran
   a radio probes (`nss-extra/ath11k/999-998`), from the RAM the kernel
   manages: below 384 MB the 256M profile, the 512M one with smaller RXDMA
   rings (`DP_RXDMA_BUF_RING_SIZE` 512, 1024 on the QCN6122) and a smaller
-  RX descriptor pool for the NSS Wi-Fi datapath; otherwise 1G. The log
-  says which, once per radio (here a GL-B3000 with 512 MB):
+  RX descriptor pool for the NSS Wi-Fi datapath; below 768 MB the 512M
+  profile; otherwise 1G. The log says which, once per radio (here a
+  GL-B3000 with 512 MB):
 
   ```
-  ath11k c000000.wifi: memory profile 1G (from the RAM size, 413 MB), rx descriptor full
+  ath11k c000000.wifi: memory profile 512M (from the RAM size, 413 MB), rx descriptor without the rx header TLV
   ```
 
   The `mem_profile` module parameter overrides the choice (1 1G, 2 512M,
-  3 256M; 0, the default, picks from the RAM size). The 512M profile is
-  only reached that way: it leaves the rx header TLV out on every radio,
-  and the PCIe radios on the 512 MB boards have not run with that, so no
-  board gets it on its own. In uci it is `nss.general.mem_profile`
+  3 256M; 0, the default, picks from the RAM size). The 512M profile
+  leaves the rx header TLV out of the rx descriptor. Until 2026-11-24 it
+  was only reached with the parameter, because the PCIe radios had not
+  run with it; it has since run on the IPQ5018, QCN6122 and QCN9074
+  radios, and a 512 MB board now gets it on its own. `1g` brings the old
+  choice back. The Q6 image has to be the one this tree ships
+  (`ath11k-firmware-ipq5018-qcn6122`, see *Firmware* above). In uci it is `nss.general.mem_profile`
   (`auto`, `1g`, `512m`, `256m`; unset is `auto`), read at boot: ath11k
   takes the parameter when a radio probes, so the service writes it to
   `/sys/module/ath11k/parameters/mem_profile` between `modprobe ath11k`

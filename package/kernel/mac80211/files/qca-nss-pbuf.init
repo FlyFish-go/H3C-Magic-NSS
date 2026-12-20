@@ -37,7 +37,13 @@ soc_is_ipq5018() {
 }
 
 apply_sysctl() {
-  [ "$(sysctl -n -e dev.nss.general.redirect)" -eq 0 ] && /etc/init.d/qca-nss-ecm start
+  if [ "$enable_nss_offload" -eq 1 ]; then
+    [ "$(sysctl -n -e dev.nss.general.redirect)" -eq 0 ] && /etc/init.d/qca-nss-ecm start
+  else
+    # Wi-Fi on the host path: no payloads to reserve for the firmware's Wi-Fi,
+    # and nss-dwmac-up loads ECM itself.
+    n2h_wifi_pool_buf=0
+  fi
 
   # Running this script multiple times is useless, as extra_pbuf_core0
   # can't be changed if it is allocated, assume it's already been run.
@@ -50,8 +56,13 @@ apply_sysctl() {
 
   sysctl -w dev.nss.n2hcfg.n2h_high_water_core0="$n2h_high_water_core0" > /dev/null 2>&1
 
-  logger -t $NAME "$board - setting dev.nss.n2hcfg.n2h_wifi_pool_buf=$n2h_wifi_pool_buf"
-  sysctl -w dev.nss.n2hcfg.n2h_wifi_pool_buf="$n2h_wifi_pool_buf" > /dev/null 2>&1
+  # 0 leaves the Wi-Fi pool unset: the driver refuses anything below 32 before
+  # it reaches the firmware, so there is nothing to write.
+  if [ "$n2h_wifi_pool_buf" -gt 0 ]; then
+    logger -t $NAME "$board - setting dev.nss.n2hcfg.n2h_wifi_pool_buf=$n2h_wifi_pool_buf"
+    sysctl -w dev.nss.n2hcfg.n2h_wifi_pool_buf="$n2h_wifi_pool_buf" > /dev/null 2>&1 ||
+      logger -t $NAME -p user.warn "dev.nss.n2hcfg.n2h_wifi_pool_buf=$n2h_wifi_pool_buf was refused"
+  fi
 
   logger -t $NAME "$board - setting dev.nss.n2hcfg.n2h_high_water_core0=$n2h_high_water_core0"
   sysctl -w dev.nss.n2hcfg.n2h_high_water_core0="$n2h_high_water_core0" > /dev/null 2>&1
@@ -134,7 +145,14 @@ apply_nss_config() {
 
   enable_nss_offload=$(cat /sys/module/ath11k/parameters/nss_offload)
 
-  if [ "$enable_nss_offload" -ne "1" ]; then
+  # With Wi-Fi on the host path an IPQ5018 may still forward its wired ports
+  # in the firmware, which needs its pools sized just the same. nss-dwmac-up
+  # runs this script for that once the firmware is up; the call at boot
+  # (START=95) can come earlier and has nothing to do yet.
+  if [ "$enable_nss_offload" -ne "1" ] && soc_is_ipq5018; then
+    [ -r /sys/kernel/debug/qca-nss-drv/stats/n2h ] || exit 0
+    logger -t $NAME "Wi-Fi is on the host path, sizing the pools for the wired ports"
+  elif [ "$enable_nss_offload" -ne "1" ]; then
     logger -t $NAME -s user.warn "Module parameter 'nss_offload=0'. Skipping applying wifi nss configs"
     exit 1
   fi
@@ -224,9 +242,10 @@ apply_nss_config() {
       #                       back. At 4096 a 256 MiB IPQ5018 with two
       #                       radios OOM-kills the AP daemon on a single
       #                       iperf3 run (Slab +18 MB, MemAvailable 0);
-      #                       2048 was measured to survive it. 0 is what
-      #                       QSDK uses here: the Wi-Fi rings draw from
-      #                       the general pool.
+      #                       2048 was measured to survive it. 0, QSDK's
+      #                       value here, means the pool is not set at
+      #                       all (see apply_sysctl): the firmware keeps
+      #                       its own default.
       #   extra_pbuf_core0    pbuf descriptor pages handed to the firmware
       #                       at init (kzalloc(PAGE_SIZE) each): 757 pages
       #                       at 3100000, 196 at 800000.
