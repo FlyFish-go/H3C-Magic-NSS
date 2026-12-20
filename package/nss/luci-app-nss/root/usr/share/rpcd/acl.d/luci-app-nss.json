@@ -4,12 +4,42 @@
 		"read": {
 			"file": {
 				"/usr/sbin/nss-status -j": [ "exec" ],
+				"/usr/libexec/nss-metrics": [ "exec" ],
 				"/sys/kernel/debug/qca-nss-drv/stats/cpu_load_ubi": [ "read" ],
 				"/sys/kernel/debug/ecm/ecm_nss_ipv4/accelerated_count": [ "read" ],
 				"/sys/kernel/debug/ecm/ecm_nss_ipv6/accelerated_count": [ "read" ],
 				"/sys/class/thermal": [ "list" ],
 				"/sys/class/thermal/*": [ "read" ],
 				"/sys/devices/virtual/thermal/*": [ "read" ]
+			},
+			"ubus": {
+				"file": [ "exec", "list", "read" ]
+			}
+		}
+	},
+	"luci-app-nss-settings": {
+		"description": "Configure NSS offloading",
+		"read": {
+			"uci": [ "nss" ]
+		},
+		"write": {
+			"uci": [ "nss" ]
+		}
+	},
+	"luci-app-nss-diagnostics": {
+		"description": "Read NSS and mesh reports and clear acceleration rules with write access",
+		"read": {
+			"ubus": {
+				"file": [ "exec" ]
+			},
+			"file": {
+				"/usr/libexec/nss-report nss": [ "exec" ],
+				"/usr/libexec/nss-report mesh": [ "exec" ]
+			}
+		},
+		"write": {
+			"file": {
+				"/usr/libexec/nss-flush": [ "exec" ]
 			}
 		}
 	}

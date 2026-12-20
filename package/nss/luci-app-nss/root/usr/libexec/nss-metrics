@@ -1,0 +1,302 @@
+#!/bin/sh
+# Read-only JSON snapshot of NSS memory/buffer pools, cumulative drop/error
+# counters, and driver memory configuration. Takes no arguments.
+#
+# Sources (all optional; missing files degrade to null/false):
+#   /sys/kernel/debug/qca-nss-drv/stats/n2h
+#   /sys/kernel/debug/qca-nss-drv/stats/drv
+#   /sys/kernel/debug/qca-nss-drv/stats/edma/err_stats
+#   /sys/kernel/debug/qca-dwmac-nss/status
+#   /proc/sys/dev/nss/stats/non_zero_stats
+#   /proc/sys/dev/nss/n2hcfg/*
+#   /sys/module/qca_nss_drv/parameters/{mem_profile,qos_mem_size,max_ipv4_conn,max_ipv6_conn}
+#   /sys/module/ath11k/parameters/mem_profile
+#
+# NSS_METRICS_ROOT may point at a synthetic root directory for offline tests.
+
+if [ "$#" -ne 0 ]; then
+	printf 'usage: nss-metrics (no arguments)\n' >&2
+	exit 2
+fi
+
+R="${NSS_METRICS_ROOT:-}"
+case "$R" in
+	"") ;;
+	/*) ;;
+	*)
+		printf 'invalid NSS_METRICS_ROOT\n' >&2
+		exit 2
+		;;
+esac
+
+DRV_STATS="$R/sys/kernel/debug/qca-nss-drv/stats"
+DWMAC_STATUS="$R/sys/kernel/debug/qca-dwmac-nss/status"
+NONZERO_FILE="$R/proc/sys/dev/nss/stats/non_zero_stats"
+N2HCFG_DIR="$R/proc/sys/dev/nss/n2hcfg"
+DRV_PARAMS="$R/sys/module/qca_nss_drv/parameters"
+ATH11K_PARAMS="$R/sys/module/ath11k/parameters"
+
+# Normalize a decimal integer string without floating-point rounding.
+read_int_or_null() {
+	local raw
+	[ -r "$1" ] || { printf 'null'; return; }
+	IFS= read -r raw < "$1" || :
+	case "$raw" in
+		''|*[!0-9]*) printf 'null'; return ;;
+	esac
+	while [ "${raw#0}" != "$raw" ] && [ "${#raw}" -gt 1 ]; do raw="${raw#0}"; done
+	printf '%s' "$raw"
+}
+
+# Parse /sys/kernel/debug/qca-nss-drv/stats/n2h into per-core pool snapshots
+# and cumulative drop/allocation-failure counters.
+# Emits: "<pools_json>\n<n2h_drops_json>"
+parse_n2h() {
+	local file="$1"
+	if [ ! -r "$file" ]; then
+		printf '[]\n[]\n'
+		return 0
+	fi
+
+	awk '
+	function norm_u(s) {
+		if (s !~ /^[0-9]+$/) return "null"
+		sub(/^0+/, "", s)
+		return (s == "") ? "0" : s
+	}
+	function get_v(c, k,    v) {
+		if ((c SUBSEP k) in val) return norm_u(val[c, k])
+		return "null"
+	}
+	function add_core(c) {
+		if (!(c in seen)) {
+			seen[c] = 1
+			order[++nc] = c
+		}
+		core = c
+	}
+	BEGIN {
+		core = -1
+		nc = 0
+		next_anon = 0
+	}
+	/<+[[:space:]]+N2H[[:space:]]+[0-9]+[[:space:]]+>+/ {
+		for (i = 1; i <= NF; i++) {
+			if ($i == "N2H" && $(i+1) ~ /^[0-9]+$/) {
+				add_core($(i+1) + 0)
+				next
+			}
+		}
+	}
+	/<+[[:space:]]+N2H[[:space:]]+\[CORE[[:space:]]+[0-9]+\][[:space:]]+>+/ {
+		for (i = 1; i <= NF; i++) {
+			if ($i == "[CORE" && $(i+1) ~ /^[0-9]+\]$/) {
+				t = $(i+1)
+				sub(/\]$/, "", t)
+				add_core(t + 0)
+				next
+			}
+		}
+	}
+	/<+[[:space:]]+N2H[[:space:]]+>+/ {
+		add_core(next_anon++)
+		next
+	}
+	core >= 0 && NF >= 3 && $2 == "=" && $3 ~ /^[0-9]+$/ {
+		k = $1
+		sub(/^n2h_/, "", k)
+		val[core, k] = $3
+	}
+	END {
+		printf "["
+		for (i = 1; i <= nc; i++) {
+			c = order[i]
+			if (i > 1) printf ","
+			printf "{\"core\":%d,\"ocm_free\":%s,\"ocm_total\":%s,\"def_free\":%s,\"def_total\":%s,\"payload_free\":%s,\"payload_total\":%s}",
+				c,
+				get_v(c, "pbuf_ocm_free_count"),
+				get_v(c, "pbuf_ocm_total_count"),
+				get_v(c, "pbuf_def_free_count"),
+				get_v(c, "pbuf_def_total_count"),
+				get_v(c, "payload_free_count"),
+				get_v(c, "n2h_tot_payloads")
+		}
+		printf "]\n["
+		for (i = 1; i <= nc; i++) {
+			c = order[i]
+			if (i > 1) printf ","
+			printf "{\"core\":%d,\"rx_queue_drops\":[%s,%s,%s,%s],\"queue_drops\":%s,\"payload_alloc_fails\":%s,\"pbuf_ocm_alloc_fail_payload\":%s,\"pbuf_ocm_alloc_fail_nopayload\":%s,\"pbuf_def_alloc_fail_payload\":%s,\"pbuf_def_alloc_fail_nopayload\":%s,\"data_interface_invalid\":%s,\"enqueue_retries\":%s}",
+				c,
+				get_v(c, "rx_queue[0]_drops"),
+				get_v(c, "rx_queue[1]_drops"),
+				get_v(c, "rx_queue[2]_drops"),
+				get_v(c, "rx_queue[3]_drops"),
+				get_v(c, "queue_drops"),
+				get_v(c, "payload_alloc_fails"),
+				get_v(c, "pbuf_ocm_alloc_fail_payload"),
+				get_v(c, "pbuf_ocm_alloc_fail_nopayload"),
+				get_v(c, "pbuf_def_alloc_fail_payload"),
+				get_v(c, "pbuf_def_alloc_fail_nopayload"),
+				get_v(c, "n2h_data_interface_invalid"),
+				get_v(c, "n2h_enqueue_retries")
+		}
+		printf "]\n"
+	}
+	' "$file"
+}
+
+parse_drv() {
+	local file="$1"
+	if [ ! -r "$file" ]; then
+		printf '{"present":false,"skb_count":null,"nbuf_alloc_errors":null,"paged_buf_alloc_errors":null,"tx_queue_full":[null,null],"tx_cmd_queue_full":null,"rx_bad_descriptor":null,"invalid_interface":null,"invalid_core_id":null,"invalid_buffer_type":null}'
+		return 0
+	fi
+
+	awk '
+	function norm_u(s) {
+		if (s !~ /^[0-9]+$/) return "null"
+		sub(/^0+/, "", s)
+		return (s == "") ? "0" : s
+	}
+	function get_v(k) {
+		if (k in val) return norm_u(val[k])
+		return "null"
+	}
+	NF >= 3 && $2 == "=" && $3 ~ /^[0-9]+$/ {
+		k = $1
+		sub(/^drv_/, "", k)
+		val[k] = $3
+	}
+	END {
+		bad = ("rx_bad_desciptor" in val) ? norm_u(val["rx_bad_desciptor"]) : get_v("rx_bad_descriptor")
+		printf "{\"present\":true,\"skb_count\":%s,\"nbuf_alloc_errors\":%s,\"paged_buf_alloc_errors\":%s,\"tx_queue_full\":[%s,%s],\"tx_cmd_queue_full\":%s,\"rx_bad_descriptor\":%s,\"invalid_interface\":%s,\"invalid_core_id\":%s,\"invalid_buffer_type\":%s}",
+			get_v("nss_skb_count"),
+			get_v("nbuf_alloc_errors"),
+			get_v("paged_buf_alloc_errors"),
+			get_v("tx_queue_full[0]"),
+			get_v("tx_queue_full[1]"),
+			get_v("tx_buffers_cmd_queue_full"),
+			bad,
+			get_v("invalid_interface"),
+			get_v("invalid_core_id"),
+			get_v("invalid_buffer_type")
+	}
+	' "$file"
+}
+
+parse_edma_err() {
+	local file="$1"
+	if [ ! -r "$file" ]; then
+		printf '{"present":false,"items":[]}'
+		return 0
+	fi
+
+	awk '
+	function norm_u(s) {
+		if (s !~ /^[0-9]+$/) return "null"
+		sub(/^0+/, "", s)
+		return (s == "") ? "0" : s
+	}
+	BEGIN { n = 0 }
+	NF >= 3 && $2 == "=" && $3 ~ /^[0-9]+$/ {
+		name = $1
+		if (name !~ /^[][a-z0-9_.-]+$/) next
+		kind = ""
+		if (NF >= 4 && $4 ~ /^(drop|error|exception|special|common)$/) {
+			kind = $4
+		}
+		if (n > 0) items = items ","
+		items = items sprintf("{\"name\":\"%s\",\"value\":%s,\"kind\":\"%s\"}", name, norm_u($3), kind)
+		n++
+	}
+	END {
+		printf "{\"present\":true,\"items\":[%s]}", items
+	}
+	' "$file"
+}
+
+parse_dwmac_rx_unexpected() {
+	local file="$1"
+	if [ ! -r "$file" ]; then
+		printf 'null'
+		return 0
+	fi
+
+	awk '
+	function norm_u(s) {
+		if (s !~ /^[0-9]+$/) return "null"
+		sub(/^0+/, "", s)
+		return (s == "") ? "0" : s
+	}
+	$1 == "rx_unexpected:" && NF >= 2 && $2 ~ /^[0-9]+$/ {
+		val = norm_u($2)
+		found = 1
+		exit
+	}
+	END {
+		print (found ? val : "null")
+	}
+	' "$file"
+}
+
+# Read config values.
+nonzero_stats="$(read_int_or_null "$NONZERO_FILE")"
+dwmac_rx_unexp="$(parse_dwmac_rx_unexpected "$DWMAC_STATUS")"
+
+n2h_out="$(parse_n2h "$DRV_STATS/n2h")"
+pools_json="$(printf '%s\n' "$n2h_out" | sed -n '1p')"
+n2h_drops_json="$(printf '%s\n' "$n2h_out" | sed -n '2p')"
+drv_json="$(parse_drv "$DRV_STATS/drv")"
+edma_err_json="$(parse_edma_err "$DRV_STATS/edma/err_stats")"
+
+n2hcfg_present=false
+n2hcfg_cores=""
+# Reading empty-pool sizes or watermarks asks the NSS firmware for a
+# synchronous reply. Poll cached driver values only, even during a stall.
+for c in 0 1; do
+	ex="$(read_int_or_null "$N2HCFG_DIR/extra_pbuf_core$c")"
+	ql="$(read_int_or_null "$N2HCFG_DIR/n2h_queue_limit_core$c")"
+
+	if [ "$ex" != "null" ] || [ "$ql" != "null" ]; then
+		n2hcfg_present=true
+		[ -n "$n2hcfg_cores" ] && n2hcfg_cores="$n2hcfg_cores,"
+		n2hcfg_cores="${n2hcfg_cores}{\"core\":$c,\"extra_pbuf_bytes\":$ex,\"queue_limit\":$ql}"
+	fi
+done
+
+wifi_pool_buf="$(read_int_or_null "$N2HCFG_DIR/n2h_wifi_pool_buf")"
+qos_mem_bytes="$(read_int_or_null "$N2HCFG_DIR/qos_mem_size")"
+if [ "$wifi_pool_buf" != "null" ] || [ "$qos_mem_bytes" != "null" ]; then
+	n2hcfg_present=true
+fi
+
+p_mem_profile="$(read_int_or_null "$DRV_PARAMS/mem_profile")"
+p_qos_mem_mb="$(read_int_or_null "$DRV_PARAMS/qos_mem_size")"
+p_max_v4="$(read_int_or_null "$DRV_PARAMS/max_ipv4_conn")"
+p_max_v6="$(read_int_or_null "$DRV_PARAMS/max_ipv6_conn")"
+p_ath11k_mp="$(read_int_or_null "$ATH11K_PARAMS/mem_profile")"
+
+params_present=false
+if [ "$p_mem_profile" != "null" ] || [ "$p_qos_mem_mb" != "null" ] || \
+   [ "$p_max_v4" != "null" ] || [ "$p_max_v6" != "null" ] || \
+   [ "$p_ath11k_mp" != "null" ]; then
+	params_present=true
+fi
+
+available=false
+if [ "$pools_json" != "[]" ] || [ "$dwmac_rx_unexp" != "null" ] || \
+   [ "$n2hcfg_present" = true ] || [ "$params_present" = true ]; then
+	available=true
+fi
+case "$drv_json" in
+	'{"present":true'*) available=true ;;
+esac
+case "$edma_err_json" in
+	'{"present":true'*) available=true ;;
+esac
+
+printf '{"schema":1,"available":%s,"non_zero_stats":%s,"pools":%s,"drv":%s,"drops":{"n2h":%s,"edma_err":%s,"dwmac_rx_unexpected":%s},"config":{"n2hcfg":{"present":%s,"cores":[%s],"wifi_pool_buf":%s,"qos_mem_bytes":%s},"params":{"present":%s,"mem_profile":%s,"qos_mem_mb":%s,"max_ipv4_conn":%s,"max_ipv6_conn":%s,"ath11k_mem_profile":%s}}}\n' \
+	"$available" "$nonzero_stats" "$pools_json" "$drv_json" \
+	"$n2h_drops_json" "$edma_err_json" "$dwmac_rx_unexp" \
+	"$n2hcfg_present" "$n2hcfg_cores" "$wifi_pool_buf" "$qos_mem_bytes" \
+	"$params_present" "$p_mem_profile" "$p_qos_mem_mb" "$p_max_v4" "$p_max_v6" "$p_ath11k_mp"

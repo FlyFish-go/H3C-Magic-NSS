@@ -8,7 +8,59 @@
 		},
 		"depends": {
 			"acl": [ "luci-app-nss" ],
-			"fs": { "/usr/sbin/nss-status": "executable" }
+			"fs": {
+				"/usr/sbin/nss-status": "executable"
+			}
+		}
+	},
+	"admin/network/nss": {
+		"title": "NSS Offload",
+		"order": 60,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"fs": {
+				"/usr/sbin/nss-status": "executable"
+			}
+		}
+	},
+	"admin/network/nss/status": {
+		"title": "Runtime status",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "nss/status"
+		},
+		"depends": {
+			"acl": [ "luci-app-nss" ]
+		}
+	},
+	"admin/network/nss/settings": {
+		"title": "Offload settings",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "nss/settings"
+		},
+		"depends": {
+			"acl": [ "luci-app-nss-settings" ],
+			"uci": {
+				"nss": {
+					"general": true
+				}
+			}
+		}
+	},
+	"admin/network/nss/diagnostics": {
+		"title": "Diagnostics",
+		"order": 30,
+		"action": {
+			"type": "view",
+			"path": "nss/diagnostics"
+		},
+		"depends": {
+			"acl": [ "luci-app-nss-diagnostics" ]
 		}
 	}
 }

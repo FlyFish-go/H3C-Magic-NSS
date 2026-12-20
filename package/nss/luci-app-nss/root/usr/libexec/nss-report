@@ -1,0 +1,1424 @@
+#!/bin/sh
+# nss-report: sanitized read-only diagnostic report for H3C NSS pre.9.
+# Only accepts a single argument: "nss" or "mesh".
+# Uses fixed read-only commands and whitelist field extraction with bounded
+# output. Omits SSID/mesh_id, MAC/IP addresses, serials, keys, hostnames,
+# raw configs, raw kernel logs, and raw firmware logs.
+#
+# NSS_REPORT_ROOT prefixes /proc, /sys and /tmp reads for offline tests
+# (matching NSS_STATUS_ROOT in nss-status).
+
+LC_ALL=C
+export LC_ALL
+
+if [ "$#" -ne 1 ]; then
+	printf '%s\n' "usage: nss-report <nss|mesh>" >&2
+	exit 2
+fi
+
+MODE="$1"
+case "$MODE" in
+	nss|mesh) ;;
+	*)
+		printf '%s\n' "usage: nss-report <nss|mesh>" >&2
+		exit 2
+		;;
+esac
+
+R="${NSS_REPORT_ROOT:-}"
+MAX_BYTES=24576
+MAX_PORTS=16
+MAX_PEERS=16
+MAX_PATHS=24
+MAX_DROPS=24
+MAX_PUNTS=16
+MAX_BAT=16
+
+# Read first line safely, return empty on missing/unreadable.
+read_one() {
+	if [ -r "$1" ]; then
+		head -n 1 "$1" 2>/dev/null | tr -d '\r'
+	fi
+}
+
+# Validate simple non-negative integer; fallback to "unknown" or $2.
+safe_uint() {
+	case "$1" in
+		''|*[!0-9]*) printf '%s' "${2:-unknown}" ;;
+		*) printf '%s' "$1" ;;
+	esac
+}
+
+# Validate signed integer; fallback to "unknown" or $2.
+safe_int() {
+	case "$1" in
+		''|'-'|*[!0-9-]*) printf '%s' "${2:-unknown}" ;;
+		*-?*-*) printf '%s' "${2:-unknown}" ;;
+		*) printf '%s' "$1" ;;
+	esac
+}
+
+# Whitelist token characters [A-Za-z0-9.,_-] and cap length.
+safe_tok() {
+	local val="$1" max="${2:-32}"
+	[ -n "$val" ] || { printf '%s' "unknown"; return; }
+	printf '%s' "$val" | awk -v m="$max" '
+		{
+			s = $0
+			gsub(/[^A-Za-z0-9.,_\/-]/, "", s)
+			if (length(s) > m) s = substr(s, 1, m)
+			if (s == "") s = "unknown"
+			print s
+			exit
+		}'
+}
+
+# Whitelist common OpenWrt interface names to avoid leaking custom names.
+safe_ifname() {
+	local n="$1"
+	printf '%s' "$n" | awk '
+		{
+			s = $0
+			if (s ~ /^(phy[0-9]+-(mesh|ap|sta|mon)[0-9]+|wlan[0-9]+(-[0-9]+)?|mesh[0-9]+|bat[0-9]+|eth[0-9]+(\.[0-9]+)?|lan[0-9]*(\.[0-9]+)?|wan[0-9]*(\.[0-9]+)?|br-lan|br-wan|ifb[0-9]+|lo)$/) {
+				if (length(s) > 20) s = substr(s, 1, 20)
+				print s
+			} else if (s ~ /^[a-z0-9_.-]+$/) {
+				print "iface-other"
+			} else {
+				print "unknown"
+			}
+			exit
+		}'
+}
+
+# Validate safe netdev name strictly for passing to fixed commands / sysfs.
+valid_cmd_ifname() {
+	case "$1" in
+		''|-*|*[!A-Za-z0-9._@-]*) return 1 ;;
+	esac
+	[ "${#1}" -le 15 ]
+}
+
+# Belt-and-suspenders output limiter and address redactor.
+# Note: does not match 3-octet kernel versions (e.g. 6.18.67).
+sanitize_and_cap() {
+	awk -v max="$MAX_BYTES" '
+		BEGIN {
+			mac = "[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]"
+			ipv4 = "(^|[^0-9.])([0-9][0-9]?[0-9]?\\.[0-9][0-9]?[0-9]?\\.[0-9][0-9]?[0-9]?\\.[0-9][0-9]?[0-9]?)([^0-9.]|$)"
+			tot = 0
+		}
+		{
+			line = $0
+			gsub(mac, "[redacted-mac]", line)
+			while (line !~ /^kernel=/ && match(line, ipv4)) {
+				pre = substr(line, 1, RSTART - 1)
+				seg = substr(line, RSTART, RLENGTH)
+				post = substr(line, RSTART + RLENGTH)
+				lead = ""
+				trail = ""
+				if (substr(seg, 1, 1) !~ /[0-9]/) {
+					lead = substr(seg, 1, 1)
+					seg = substr(seg, 2)
+				}
+				if (substr(seg, length(seg), 1) !~ /[0-9]/) {
+					trail = substr(seg, length(seg), 1)
+					seg = substr(seg, 1, length(seg) - 1)
+				}
+				n = split(seg, o, ".")
+				is_ip = (n == 4)
+				for (i = 1; i <= n; i++) {
+					if (o[i] !~ /^[0-9]+$/ || o[i] + 0 > 255) is_ip = 0
+				}
+				if (is_ip) {
+					line = pre lead "[redacted-ip]" trail post
+				} else {
+					# Avoid infinite loop on non-IP dotted quads
+					line = pre lead "__DOTQ__" post
+					gsub(/__DOTQ__/, seg, line)
+					break
+				}
+			}
+			# Redact IPv6 literals (compressed or >= 3 colons)
+			if (line ~ /([0-9A-Fa-f]+::[0-9A-Fa-f:]*|[0-9A-Fa-f]*:[0-9A-Fa-f]*:[0-9A-Fa-f]*:[0-9A-Fa-f:]*[0-9A-Fa-f])/) {
+				gsub(/[0-9A-Fa-f]+::[0-9A-Fa-f:]*/, "[redacted-ip6]", line)
+				gsub(/([0-9A-Fa-f][0-9A-Fa-f]?[0-9A-Fa-f]?[0-9A-Fa-f]?:)+([0-9A-Fa-f]*:)+[0-9A-Fa-f]*/, "[redacted-ip6]", line)
+			}
+			n = length(line) + 1
+			if (tot + n > max - 12) {
+				print "[truncated]"
+				exit 0
+			}
+			tot += n
+			print line
+		}'
+}
+
+print_header() {
+	local now kern board up
+	now=$(date -u '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null | tr -d '\r')
+	case "$now" in
+		[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;;
+		*) now="unknown" ;;
+	esac
+	kern=$(uname -r 2>/dev/null || printf '%s' "unknown")
+	kern=$(safe_tok "$kern" 32)
+	board=$(read_one "$R/tmp/sysinfo/board_name")
+	board=$(safe_tok "${board:-unknown}" 40)
+	up=$(awk 'NR == 1 && $1 ~ /^[0-9]+(\.[0-9]+)?$/ { printf "%d", $1; exit }' "$R/proc/uptime" 2>/dev/null)
+	[ -n "$up" ] || up="unknown"
+
+	printf '%s\n' "=== header ==="
+	printf 'report=%s\n' "$MODE"
+	printf 'time_utc=%s\n' "$now"
+	printf 'kernel=%s\n' "$kern"
+	printf 'board=%s\n' "$board"
+	printf 'uptime_s=%s\n' "$up"
+}
+
+# Report firmware log ring size only, never contents.
+print_fw_logs_status() {
+	local logs_dir="$R/sys/kernel/debug/qca-nss-drv/logs"
+	local found=0 f name bytes
+	for f in "$logs_dir"/core*; do
+		[ -r "$f" ] || continue
+		found=1
+		name=$(basename "$f")
+		name=$(safe_tok "$name" 16)
+		bytes=$(head -c 65536 "$f" 2>/dev/null | wc -c | tr -d ' ')
+		bytes=$(safe_uint "$bytes" 0)
+		if [ "$bytes" -gt 0 ]; then
+			printf 'fw_log_%s=nonempty(sample_bytes=%s)\n' "$name" "$bytes"
+		else
+			printf 'fw_log_%s=empty\n' "$name"
+		fi
+	done
+	[ "$found" = 1 ] || printf '%s\n' "fw_logs=unavailable"
+}
+
+print_n2h_summary() {
+	local f="$R/sys/kernel/debug/qca-nss-drv/stats/n2h"
+	if [ ! -r "$f" ]; then
+		printf '%s\n' "n2h=unavailable"
+		return
+	fi
+	awk '
+		/N2H [01]/ { core = $3; if (core != "0" && core != "1") core = "x" }
+		/^[ \t]*n2h_[][a-z0-9_]+[ \t]*=/ {
+			k = $1
+			v = $3
+			if (v !~ /^[0-9]+$/) next
+			c = (core != "") ? "core" core "." : ""
+			keep = 0
+			if (k ~ /^(n2h_rx_pkts|n2h_rx_dropped|n2h_tx_pkts|n2h_payload_alloc_fails|n2h_(n2h_)?tot_payloads|n2h_payload_free_count|n2h_(n2h_)?data_interface_invalid|n2h_pbuf_(ocm|def|default)_(free|total)_count)$/) {
+				keep = 1
+			} else if (v + 0 > 0 && k ~ /^n2h_(rx_queue\[[0-3]\]_drops|queue_drops|n2h_enqueue_retries|pbuf_(def|ocm)_alloc_fail_(no)?payload)$/) {
+				keep = 1
+			}
+			if (keep && count < 40) {
+				printf "n2h.%s%s=%s\n", c, k, v
+				count++
+			}
+		}
+		END {
+			if (count == 0) print "n2h=no_counters"
+		}' "$f" 2>/dev/null
+}
+
+print_wifili_summary() {
+	local f="$R/sys/kernel/debug/qca-nss-drv/stats/wifili"
+	if [ ! -r "$f" ]; then
+		printf '%s\n' "wifili=unavailable"
+		return
+	fi
+	awk '
+		function clean(s) {
+			gsub(/[^A-Za-z0-9._\/-]/, "", s)
+			if (length(s) > 24) s = substr(s, 1, 24)
+			return (s == "") ? "radio" : s
+		}
+		/<<+ *INTERNAL: / {
+			soc = $0
+			sub(/.*INTERNAL: */, "", soc)
+			sub(/ *>.*/, "", soc)
+		}
+		/<<+ *ATTACH [0-9]+: / {
+			soc = $0
+			sub(/.*ATTACH [0-9]+: */, "", soc)
+			sub(/ *>.*/, "", soc)
+		}
+		/<<+ *PDEV [0-9]+/ {
+			pdev = $0
+			sub(/.*PDEV */, "", pdev)
+			sub(/ *>.*/, "", pdev)
+			sub(/ .*/, "", pdev)
+		}
+		/_tx_sent_count[ \t]*=/ || /_rx_deliverd[ \t]*=/ || /_reo_reaped[ \t]*=/ {
+			k = clean(soc "/" pdev)
+			if ($3 !~ /^[0-9]+$/) next
+			if (!(k in seen)) { seen[k] = 1; order[n++] = k }
+			if ($1 ~ /_tx_sent_count$/) tx[k] = $3
+			else if ($1 ~ /_reo_reaped$/) reo[k] = $3
+			else rx[k] = $3
+		}
+		END {
+			shown = 0
+			for (i = 0; i < n && shown < 8; i++) {
+				k = order[i]
+				if (tx[k] + rx[k] + reo[k] > 0) {
+					printf "wifili.%s tx_sent=%d rx_delivered=%d rx_reaped=%d\n", k, tx[k] + 0, rx[k] + 0, reo[k] + 0
+					shown++
+				}
+			}
+			if (shown == 0) print "wifili=idle_or_empty"
+		}' "$f" 2>/dev/null
+}
+
+print_ecm_totals() {
+	local ecm="$R/sys/kernel/debug/ecm"
+	local found=0 rel key val
+	if [ ! -d "$ecm" ]; then
+		printf '%s\n' "ecm=unavailable"
+		return
+	fi
+	for rel in \
+		ecm_db/connection_count \
+		ecm_nss_ipv4/accelerated_count \
+		ecm_nss_ipv4/multicast_accelerated_count \
+		ecm_nss_ipv4/pending_accel_count \
+		ecm_nss_ipv4/pending_decel_count \
+		ecm_nss_ipv6/accelerated_count \
+		ecm_nss_ipv6/multicast_accelerated_count \
+		ecm_nss_ipv6/pending_accel_count \
+		ecm_nss_ipv6/pending_decel_count
+	do
+		if [ -r "$ecm/$rel" ]; then
+			val=$(read_one "$ecm/$rel")
+			val=$(safe_uint "$val" "")
+			if [ -n "$val" ]; then
+				key=$(printf '%s' "$rel" | tr '/' '.')
+				printf 'ecm.%s=%s\n' "$key" "$val"
+				found=1
+			fi
+		fi
+	done
+	[ "$found" = 1 ] || printf '%s\n' "ecm=no_counters"
+}
+
+# Parse whitelisted fields from nss-status -j without jq.
+parse_nss_status_json() {
+	awk -v max_ports="$MAX_PORTS" '
+		function is_uint(s) { return (s ~ /^[0-9]+$/) }
+		function is_int(s)  { return (s ~ /^-?[0-9]+$/) }
+		function is_num(s)  { return (s ~ /^-?[0-9]+(\.[0-9]+)?$/) }
+		function clean_tok(s, m) {
+			gsub(/[^A-Za-z0-9.,_\/-]/, "", s)
+			if (length(s) > m) s = substr(s, 1, m)
+			return (s == "") ? "unknown" : s
+		}
+		function clean_if(s) {
+			if (s ~ /^(phy[0-9]+-(mesh|ap|sta|mon)[0-9]+|wlan[0-9]+(-[0-9]+)?|mesh[0-9]+|bat[0-9]+|eth[0-9]+(\.[0-9]+)?|lan[0-9]*(\.[0-9]+)?|wan[0-9]*(\.[0-9]+)?|br-lan|br-wan|ifb[0-9]+|lo)$/) {
+				if (length(s) > 20) s = substr(s, 1, 20)
+				return s
+			}
+			if (s == "") return "none"
+			return "iface-other"
+		}
+		function next_tok(    c, s) {
+			while (pos <= len) {
+				c = substr(buf, pos, 1)
+				if (c ~ /[ \t\r\n]/) { pos++; continue }
+				if (c == "{" || c == "}" || c == "[" || c == "]" || c == ":" || c == ",") {
+					pos++
+					tok_type = c
+					tok_val = c
+					return 1
+				}
+				if (c == "\"") {
+					pos++
+					s = ""
+					while (pos <= len) {
+						c = substr(buf, pos, 1)
+						pos++
+						if (c == "\\") {
+							if (pos <= len) {
+								s = s substr(buf, pos, 1)
+								pos++
+							}
+						} else if (c == "\"") {
+							break
+						} else {
+							s = s c
+						}
+					}
+					tok_type = "S"
+					tok_val = s
+					return 1
+				}
+				s = ""
+				while (pos <= len) {
+					c = substr(buf, pos, 1)
+					if (c ~ /[][ \t\r\n{}:,]/) break
+					s = s c
+					pos++
+				}
+				tok_type = "V"
+				tok_val = s
+				return 1
+			}
+			tok_type = ""
+			tok_val = ""
+			return 0
+		}
+		function push_path(p) { stack[++depth] = p }
+		function pop_path()   { if (depth > 0) depth-- }
+		function cur_path(    i, p) {
+			p = ""
+			for (i = 1; i <= depth; i++) {
+				p = (p == "") ? stack[i] : p "." stack[i]
+			}
+			return p
+		}
+		BEGIN {
+			buf = ""
+			depth = 0
+			state_k[0] = "root"
+			# expect: 0=val, 1=obj_key_or_end, 2=colon, 3=comma_or_end
+			in_type[0] = "root"
+			expect[0] = 0
+			arr_idx[0] = 0
+			port_n = 0; core_n = 0; dsa_node_n = 0; dsa_port_n = 0
+			wifili_n = 0; sf_n = 0
+		}
+		{ buf = buf $0 " " }
+		END {
+			len = length(buf)
+			pos = 1
+			while (next_tok()) {
+				t = tok_type
+				v = tok_val
+				if (t == "{") {
+					if (in_type[depth] == "arr") {
+						arr_idx[depth]++
+						idx = arr_idx[depth] - 1
+						push_path(idx)
+					} else if (pending_key != "") {
+						push_path(pending_key)
+						pending_key = ""
+					} else {
+						push_path("_")
+					}
+					in_type[depth] = "obj"
+					expect[depth] = 1
+				} else if (t == "[") {
+					if (in_type[depth] == "arr") {
+						arr_idx[depth]++
+						push_path(arr_idx[depth] - 1)
+					} else if (pending_key != "") {
+						push_path(pending_key)
+						pending_key = ""
+					} else {
+						push_path("_")
+					}
+					in_type[depth] = "arr"
+					arr_idx[depth] = 0
+					expect[depth] = 0
+				} else if (t == "}" || t == "]") {
+					pop_path()
+					expect[depth] = 3
+					pending_key = ""
+				} else if (t == ":") {
+					expect[depth] = 0
+				} else if (t == ",") {
+					if (in_type[depth] == "obj") expect[depth] = 1
+					else expect[depth] = 0
+				} else if (t == "S" && in_type[depth] == "obj" && expect[depth] == 1) {
+					pending_key = v
+					expect[depth] = 2
+				} else {
+					if (in_type[depth] == "arr") {
+						arr_idx[depth]++
+						k = cur_path() "." (arr_idx[depth] - 1)
+					} else if (pending_key != "") {
+						k = cur_path() "." pending_key
+						pending_key = ""
+					} else {
+						k = cur_path()
+					}
+					expect[depth] = 3
+					data[k] = v
+					if (k ~ /^_\.cores\.[0-9]+\.core$/) core_n++
+					if (k ~ /^_\.ports\.[0-9]+\.ifnum$/) port_n++
+					if (k ~ /^_\.dsa_nodes\.[0-9]+\.ifnum$/) dsa_node_n++
+					if (k ~ /^_\.dsa_ports\.[0-9]+\.netdev$/) dsa_port_n++
+					if (k ~ /^_\.wifili\.[0-9]+\.radio$/) wifili_n++
+					if (k ~ /^_\.sqm\.shaper_fault\.[0-9]+$/) sf_n++
+				}
+			}
+
+			if (!("_.state" in data)) {
+				print "nss_status=parse_error"
+				exit 0
+			}
+			st = data["_.state"]
+			if (st != "active" && st != "stalled" && st != "host") st = "unknown"
+			glue = data["_.glue"]
+			if (glue != "ppe" && glue != "dwmac") glue = "unknown"
+			fwv = clean_tok(data["_.fw_version"], 24)
+			fwm = data["_.fw_mask"]
+			if (fwm !~ /^0x[0-9A-Fa-f]+$/) fwm = "unknown"
+			hb = is_int(data["_.heartbeat_pps"]) ? data["_.heartbeat_pps"] : "unknown"
+			wo = is_int(data["_.wifi_offload"]) ? data["_.wifi_offload"] : "unknown"
+
+			print "nss_status=ok"
+			printf "state=%s\n", st
+			printf "fw_version=%s\n", fwv
+			printf "fw_mask=%s\n", fwm
+			printf "glue=%s\n", glue
+			printf "heartbeat_pps=%s\n", hb
+
+			if (core_n > 0) {
+				out = ""
+				lim = (core_n > 4) ? 4 : core_n
+				for (i = 0; i < lim; i++) {
+					c = data["_.cores." i ".core"]
+					a = data["_.cores." i ".avg"]
+					if (is_uint(c) && is_num(a)) { sep = (out != "") ? " " : ""; out = out sep "core" c "=" a "%" }
+				}
+				if (out != "") printf "cores=%s\n", out
+			}
+
+			printf "ecm.loaded=%s ipv4_accel=%s ipv6_accel=%s multicast_accel=%s\n",
+				is_uint(data["_.ecm.loaded"]) ? data["_.ecm.loaded"] : "unknown",
+				is_uint(data["_.ecm.ipv4_accel"]) ? data["_.ecm.ipv4_accel"] : "unknown",
+				is_uint(data["_.ecm.ipv6_accel"]) ? data["_.ecm.ipv6_accel"] : "unknown",
+				is_uint(data["_.ecm.multicast_accel"]) ? data["_.ecm.multicast_accel"] : "unknown"
+
+			printf "modules.bridge_mgr=%s pppoe=%s\n",
+				is_uint(data["_.modules.bridge_mgr"]) ? data["_.modules.bridge_mgr"] : "unknown",
+				is_uint(data["_.modules.pppoe"]) ? data["_.modules.pppoe"] : "unknown"
+
+			printf "wifi_offload=%s\n", wo
+			printf "mesh.configured=%s offloaded=%s fw_capable=%s\n",
+				is_uint(data["_.mesh.configured"]) ? data["_.mesh.configured"] : "unknown",
+				is_uint(data["_.mesh.offloaded"]) ? data["_.mesh.offloaded"] : "unknown",
+				is_uint(data["_.mesh.fw_capable"]) ? data["_.mesh.fw_capable"] : "unknown"
+
+			printf "kernel_log.warns=%s oopses=%s\n",
+				is_uint(data["_.kernel_log.warns"]) ? data["_.kernel_log.warns"] : "unknown",
+				is_uint(data["_.kernel_log.oopses"]) ? data["_.kernel_log.oopses"] : "unknown"
+
+			sf_list = ""
+			lim = (sf_n > 8) ? 8 : sf_n
+			for (i = 0; i < lim; i++) {
+				sep = (sf_list != "") ? "," : ""; sf_list = sf_list sep clean_if(data["_.sqm.shaper_fault." i])
+			}
+			printf "sqm.enabled=%s active=%s lanes=%s shaper_fault_count=%d%s\n",
+				is_uint(data["_.sqm.enabled"]) ? data["_.sqm.enabled"] : "unknown",
+				is_uint(data["_.sqm.active"]) ? data["_.sqm.active"] : "unknown",
+				is_uint(data["_.sqm.lanes"]) ? data["_.sqm.lanes"] : "unknown",
+				sf_n,
+				(sf_list != "") ? " shaper_fault=" sf_list : ""
+			printf "sqm.fastlane_active=%s egress_pkts=%s ingress_pkts=%s qos_marking_rules=%s\n",
+				is_uint(data["_.sqm.fastlane.active"]) ? data["_.sqm.fastlane.active"] : "unknown",
+				is_uint(data["_.sqm.fastlane.egress_pkts"]) ? data["_.sqm.fastlane.egress_pkts"] : "unknown",
+				is_uint(data["_.sqm.fastlane.ingress_pkts"]) ? data["_.sqm.fastlane.ingress_pkts"] : "unknown",
+				is_uint(data["_.sqm.qos_marking_rules"]) ? data["_.sqm.qos_marking_rules"] : "unknown"
+
+			lim = (port_n > max_ports) ? max_ports : port_n
+			for (i = 0; i < lim; i++) {
+				p = "_.ports." i "."
+				printf "port if=%s dev=%s up=%s tx_offl=%s/%s(%s%%) rx_offl=%s/%s(%s%%) host_tx=%s host_rx=%s\n",
+					is_uint(data[p "ifnum"]) ? data[p "ifnum"] : "?",
+					clean_if(data[p "netdev"]),
+					is_uint(data[p "started"]) ? data[p "started"] : "?",
+					is_uint(data[p "tx_offloaded"]) ? data[p "tx_offloaded"] : "0",
+					is_uint(data[p "tx_total"]) ? data[p "tx_total"] : "0",
+					is_num(data[p "tx_offload_pct"]) ? data[p "tx_offload_pct"] : "0",
+					is_uint(data[p "rx_offloaded"]) ? data[p "rx_offloaded"] : "0",
+					is_uint(data[p "rx_total"]) ? data[p "rx_total"] : "0",
+					is_num(data[p "rx_offload_pct"]) ? data[p "rx_offload_pct"] : "0",
+					is_uint(data[p "tx_host_pkts"]) ? data[p "tx_host_pkts"] : "0",
+					is_uint(data[p "rx_host_pkts"]) ? data[p "rx_host_pkts"] : "0"
+			}
+			if (port_n > max_ports) printf "ports_truncated=%d\n", port_n - max_ports
+
+			lim = (dsa_node_n > max_ports) ? max_ports : dsa_node_n
+			for (i = 0; i < lim; i++) {
+				p = "_.dsa_nodes." i "."
+				printf "dsa_node if=%s name=%s vid=%s\n",
+					is_uint(data[p "ifnum"]) ? data[p "ifnum"] : "?",
+					clean_if(data[p "name"]),
+					is_uint(data[p "vid"]) ? data[p "vid"] : "?"
+			}
+
+			lim = (dsa_port_n > max_ports) ? max_ports : dsa_port_n
+			for (i = 0; i < lim; i++) {
+				p = "_.dsa_ports." i "."
+				printf "dsa_port dev=%s carrier=%s tx_total=%s rx_total=%s\n",
+					clean_if(data[p "netdev"]),
+					is_uint(data[p "carrier"]) ? data[p "carrier"] : "?",
+					is_uint(data[p "tx_total"]) ? data[p "tx_total"] : "0",
+					is_uint(data[p "rx_total"]) ? data[p "rx_total"] : "0"
+			}
+
+			lim = (wifili_n > 8) ? 8 : wifili_n
+			for (i = 0; i < lim; i++) {
+				p = "_.wifili." i "."
+				printf "wifili radio=%s tx_sent=%s rx_delivered=%s rx_reaped=%s\n",
+					clean_tok(data[p "radio"], 24),
+					is_uint(data[p "tx_sent"]) ? data[p "tx_sent"] : "0",
+					is_uint(data[p "rx_delivered"]) ? data[p "rx_delivered"] : "0",
+					is_uint(data[p "rx_reaped"]) ? data[p "rx_reaped"] : "0"
+			}
+		}'
+}
+
+run_nss_report() {
+	local nss_json nss_parsed kwarns_oops ft_count drv
+	local glue_kind glue_file ppe_drop_dir ppe_cpu_dir
+	local val key
+
+	print_header
+
+	printf '\n%s\n' "=== nss_status ==="
+	nss_parsed=""
+	if command -v nss-status >/dev/null 2>&1; then
+		if [ -n "$R" ]; then
+			nss_json=$(NSS_STATUS_ROOT="$R" nss-status -j 2>/dev/null | awk -v max=16384 '{ n=length($0)+1; if (t+n>max) exit; t+=n; print }')
+		else
+			nss_json=$(nss-status -j 2>/dev/null | awk -v max=16384 '{ n=length($0)+1; if (t+n>max) exit; t+=n; print }')
+		fi
+		if [ -n "$nss_json" ]; then
+			nss_parsed=$(printf '%s\n' "$nss_json" | parse_nss_status_json)
+			printf '%s\n' "$nss_parsed"
+		else
+			printf '%s\n' "nss_status=unavailable(empty)"
+		fi
+	else
+		printf '%s\n' "nss_status=unavailable(missing)"
+	fi
+
+	# Fallback kernel_log counts if nss-status was unavailable
+	if ! printf '%s\n' "$nss_parsed" | grep -q '^kernel_log\.warns='; then
+		if command -v dmesg >/dev/null 2>&1; then
+			kwarns_oops=$(dmesg 2>/dev/null | awk '
+				/cut here/ { w++ }
+				/Oops:|BUG:|Kernel panic/ { o++ }
+				END { printf "kernel_log.warns=%d oopses=%d\n", w + 0, o + 0 }')
+			printf '%s\n' "$kwarns_oops"
+		else
+			printf '%s\n' "kernel_log=unavailable"
+		fi
+	fi
+
+	if command -v nft >/dev/null 2>&1; then
+		ft_count=$(nft list flowtables 2>/dev/null | grep -c '^[[:space:]]*flowtable ')
+		ft_count=$(safe_uint "$ft_count" 0)
+		printf 'nft_flowtables=%s\n' "$ft_count"
+	else
+		printf '%s\n' "nft_flowtables=unavailable"
+	fi
+
+	printf '\n%s\n' "=== memory ==="
+	if [ -r "$R/proc/meminfo" ]; then
+		awk '
+			$1 ~ /^(MemTotal|MemFree|MemAvailable|Buffers|Cached|Slab|SReclaimable|SUnreclaim):$/ && $2 ~ /^[0-9]+$/ {
+				k = $1; sub(":$", "", k)
+				printf "mem.%s_kB=%s\n", k, $2
+			}' "$R/proc/meminfo" 2>/dev/null
+	else
+		printf '%s\n' "mem=unavailable"
+	fi
+
+	for key in \
+		"qca_nss_drv/parameters/mem_profile" \
+		"qca_nss_drv/parameters/meminfo_user_config" \
+		"ath11k/parameters/nss_offload" \
+		"ath11k/parameters/mem_profile"
+	do
+		if [ -r "$R/sys/module/$key" ]; then
+			val=$(read_one "$R/sys/module/$key")
+			val=$(safe_tok "$val" 24)
+			printf 'modparam.%s=%s\n' "$(printf '%s' "$key" | sed 's|/parameters/|.|')" "$val"
+		fi
+	done
+
+	for key in extra_pbuf_core0 extra_pbuf_core1 n2h_queue_limit_core0; do
+		if [ -r "$R/proc/sys/dev/nss/n2hcfg/$key" ]; then
+			val=$(read_one "$R/proc/sys/dev/nss/n2hcfg/$key")
+			val=$(safe_uint "$val" "")
+			[ -n "$val" ] && printf 'sysctl.n2hcfg.%s=%s\n' "$key" "$val"
+		fi
+	done
+
+	print_n2h_summary
+
+	printf '\n%s\n' "=== drops_and_faults ==="
+	drv="$R/sys/kernel/debug/qca-nss-drv/stats"
+
+	# Glue per-port exception/drop counters (whitelisted fields only)
+	glue_kind=""
+	glue_file=""
+	if [ -r "$R/sys/kernel/debug/qca-ppe-nss/status" ]; then
+		glue_kind="ppe"
+		glue_file="$R/sys/kernel/debug/qca-ppe-nss/status"
+	elif [ -r "$R/sys/kernel/debug/qca-dwmac-nss/status" ]; then
+		glue_kind="dwmac"
+		glue_file="$R/sys/kernel/debug/qca-dwmac-nss/status"
+	fi
+
+	if [ "$glue_kind" = "dwmac" ]; then
+		awk -v maxp="$MAX_PORTS" '
+			function clean_if(s) {
+				if (s ~ /^(eth[0-9]+(\.[0-9]+)?|lan[0-9]*(\.[0-9]+)?|wan[0-9]*(\.[0-9]+)?|br-lan|br-wan)$/) return s
+				return (s == "") ? "none" : "iface-other"
+			}
+			function flush() {
+				if (ifn == "" || shown >= maxp) return
+				if (st == "idle") { ifn = ""; return }
+				printf "glue.dwmac if=%s state=%s dev=%s fw_link=%s tx_redirect=%s tx_busy=%s rx_fw=%s link_changes=%s link_skipped=%s\n",
+					ifn, st, clean_if(dev), fwlink, txr, txb, rxf, lchg, lskp
+				shown++
+				ifn = ""
+			}
+			/^phys_if / {
+				flush()
+				ifn = $2; sub(":$", "", ifn)
+				if (ifn !~ /^[0-9]+$/) { ifn = ""; next }
+				st = ($3 ~ /^(started|stopped|idle|armed)$/) ? $3 : "other"
+				dev = ""; fwlink = "?"; txr = 0; txb = 0; rxf = 0; lchg = 0; lskp = 0
+				for (i = 4; i <= NF; i++) {
+					split($i, kv, "=")
+					if (kv[1] == "dev") dev = kv[2]
+					else if (kv[1] == "fw_link" && kv[2] ~ /^(up|down|0|1)$/) fwlink = kv[2]
+				}
+				next
+			}
+			ifn != "" && /^[ \t]+tx_redirect=/ {
+				for (i = 1; i <= NF; i++) {
+					split($i, kv, "=")
+					if (kv[2] !~ /^[0-9]+$/) continue
+					if (kv[1] == "tx_redirect") txr = kv[2]
+					else if (kv[1] == "tx_busy") txb = kv[2]
+					else if (kv[1] == "rx_fw") rxf = kv[2]
+					else if (kv[1] == "link_changes") lchg = kv[2]
+					else if (kv[1] == "link_skipped") lskp = kv[2]
+				}
+			}
+			END { flush() }' "$glue_file" 2>/dev/null
+	elif [ "$glue_kind" = "ppe" ]; then
+		awk -v maxp="$MAX_PORTS" '
+			function clean_if(s) {
+				if (s ~ /^(eth[0-9]+(\.[0-9]+)?|lan[0-9]*(\.[0-9]+)?|wan[0-9]*(\.[0-9]+)?|br-lan|br-wan)$/) return s
+				return (s == "" || s == "-") ? "none" : "iface-other"
+			}
+			/^if_num / && shown < maxp {
+				ifn = $2; sub(":$", "", ifn)
+				if (ifn !~ /^[0-9]+$/) next
+				dev = ""; st = "?"; fwl = "?"; txr = 0; txb = 0; txd = 0; txu = 0; rxf = 0
+				for (i = 3; i <= NF; i++) {
+					split($i, kv, "=")
+					if (kv[1] == "netdev") dev = kv[2]
+					else if (kv[1] == "started" && kv[2] ~ /^[01]$/) st = kv[2]
+					else if (kv[1] == "fw_link" && kv[2] ~ /^[01]$/) fwl = kv[2]
+					else if (kv[1] == "tx_redirect_pkts" && kv[2] ~ /^[0-9]+$/) txr = kv[2]
+					else if (kv[1] == "tx_busy" && kv[2] ~ /^[0-9]+$/) txb = kv[2]
+					else if (kv[1] == "tx_dropped" && kv[2] ~ /^[0-9]+$/) txd = kv[2]
+					else if (kv[1] == "tx_ungranted" && kv[2] ~ /^[0-9]+$/) txu = kv[2]
+					else if (kv[1] == "rx_fw_pkts" && kv[2] ~ /^[0-9]+$/) rxf = kv[2]
+				}
+				if (dev != "-") {
+					printf "glue.ppe if=%s dev=%s started=%s fw_link=%s tx_redirect=%s tx_busy=%s tx_dropped=%s tx_ungranted=%s rx_fw=%s\n",
+						ifn, clean_if(dev), st, fwl, txr, txb, txd, txu, rxf
+					shown++
+				}
+			}' "$glue_file" 2>/dev/null
+	else
+		printf '%s\n' "glue=unavailable"
+	fi
+
+	# EDMA error stats (nonzero only, numeric only)
+	if [ -r "$drv/edma/err_stats" ]; then
+		awk -v maxd="$MAX_DROPS" '
+			$2 == "=" && $3 ~ /^[0-9]+$/ {
+				if ($1 ~ /^[]A-Za-z0-9_.[-]+$/ && $3 + 0 > 0) {
+					if (shown < maxd) {
+						printf "edma_err.%s=%s\n", $1, $3
+						shown++
+					}
+					total++
+				}
+			}
+			END {
+				if (total == 0) print "edma_err=all_zero"
+				else if (total > shown) printf "edma_err_truncated=%d\n", total - shown
+			}' "$drv/edma/err_stats" 2>/dev/null
+	else
+		printf '%s\n' "edma_err=unavailable"
+	fi
+
+	# PPE fabric drop codes (nonzero only)
+	ppe_drop_dir="$drv/ppe/code/drop"
+	if [ -d "$ppe_drop_dir" ]; then
+		awk -v maxd="$MAX_DROPS" '
+			BEGIN { shown = 0; total = 0 }
+			$2 == "=" && $3 ~ /^[0-9]+$/ && $4 == "drop" && $3 + 0 > 0 {
+				if ($1 !~ /^[A-Za-z0-9_.-]+$/) next
+				f = FILENAME
+				sub(/.*\//, "", f)
+				if (f !~ /^[0-9]+$/) f = "x"
+				if (shown < maxd) {
+					printf "ppe_drop.port%s.%s=%s\n", f, $1, $3
+					shown++
+				}
+				total++
+			}
+			END {
+				if (total == 0) print "ppe_drop=all_zero"
+				else if (total > shown) printf "ppe_drop_truncated=%d\n", total - shown
+			}' "$ppe_drop_dir"/* 2>/dev/null
+	else
+		printf '%s\n' "ppe_drop=unavailable"
+	fi
+
+	# PPE host-punt reasons (nonzero only)
+	ppe_cpu_dir="$drv/ppe/code/cpu"
+	if [ -d "$ppe_cpu_dir" ]; then
+		awk -v maxp="$MAX_PUNTS" '
+			BEGIN { shown = 0; total = 0 }
+			$2 == "=" && $3 ~ /^[0-9]+$/ && $3 + 0 > 0 {
+				if ($1 !~ /^[A-Za-z0-9_.-]+$/) next
+				f = FILENAME
+				sub(/.*\//, "", f)
+				if (f != "exception" && f != "non-exception") next
+				if (shown < maxp) {
+					printf "ppe_punt.%s.%s=%s\n", f, $1, $3
+					shown++
+				}
+				total++
+			}
+			END {
+				if (total == 0) print "ppe_punt=all_zero"
+				else if (total > shown) printf "ppe_punt_truncated=%d\n", total - shown
+			}' "$ppe_cpu_dir"/exception "$ppe_cpu_dir"/non-exception 2>/dev/null
+	else
+		printf '%s\n' "ppe_punt=unavailable"
+	fi
+
+	print_ecm_totals
+	print_fw_logs_status
+
+	# Netdev drop/error counters for standard wired/bridge ports
+	local nd_shown=0 nd sdir nd_safe rxp txp rxd txd rxe txe
+	for sdir in "$R"/sys/class/net/*; do
+		[ -d "$sdir/statistics" ] || continue
+		nd=$(basename "$sdir")
+		case "$nd" in
+			eth*|lan*|wan*|br-*) ;;
+			*) continue ;;
+		esac
+		[ "$nd_shown" -lt 12 ] || break
+		nd_safe=$(safe_ifname "$nd")
+		rxp=$(safe_uint "$(read_one "$sdir/statistics/rx_packets")" 0)
+		txp=$(safe_uint "$(read_one "$sdir/statistics/tx_packets")" 0)
+		rxd=$(safe_uint "$(read_one "$sdir/statistics/rx_dropped")" 0)
+		txd=$(safe_uint "$(read_one "$sdir/statistics/tx_dropped")" 0)
+		rxe=$(safe_uint "$(read_one "$sdir/statistics/rx_errors")" 0)
+		txe=$(safe_uint "$(read_one "$sdir/statistics/tx_errors")" 0)
+		if [ "$rxd" -gt 0 ] || [ "$txd" -gt 0 ] || [ "$rxe" -gt 0 ] || [ "$txe" -gt 0 ]; then
+			printf 'netdev_err.%s rx_pkts=%s tx_pkts=%s rx_drop=%s tx_drop=%s rx_err=%s tx_err=%s\n' \
+				"$nd_safe" "$rxp" "$txp" "$rxd" "$txd" "$rxe" "$txe"
+			nd_shown=$((nd_shown + 1))
+		fi
+	done
+	[ "$nd_shown" -gt 0 ] || printf '%s\n' "netdev_err=all_zero_or_none"
+
+	printf '\n%s\n' "=== hints ==="
+	local hints=0
+	if printf '%s\n' "$nss_parsed" | grep -q '^state=stalled$'; then
+		printf '%s\n' "hint=firmware_armed_heartbeat_silent"
+		hints=$((hints + 1))
+	fi
+	if printf '%s\n' "$nss_parsed" | grep -q '^sqm\..*shaper_fault_count=[1-9]'; then
+		printf '%s\n' "hint=sqm_shaper_missing_default_leaf"
+		hints=$((hints + 1))
+	fi
+	if printf '%s\n' "$nss_parsed" | grep -qE '^kernel_log\.warns=[1-9]|oopses=[1-9]'; then
+		printf '%s\n' "hint=kernel_warn_or_oops_present"
+		hints=$((hints + 1))
+	fi
+	if [ -n "${ft_count:-}" ] && [ "${ft_count:-0}" != "0" ] && [ "$ft_count" != "unavailable" ]; then
+		printf '%s\n' "hint=nft_flowtable_may_bypass_ecm"
+		hints=$((hints + 1))
+	fi
+	[ "$hints" -gt 0 ] || printf '%s\n' "hint=none"
+}
+
+print_mesh_context() {
+	local off mprof links_total radios_n f cnt bm bat
+	printf '\n%s\n' "=== offload_context ==="
+	off=$(read_one "$R/sys/module/ath11k/parameters/nss_offload")
+	off=$(safe_int "${off:-}" "unavailable")
+	printf 'ath11k.nss_offload=%s\n' "$off"
+
+	mprof=$(read_one "$R/sys/module/ath11k/parameters/mem_profile")
+	[ -n "$mprof" ] && printf 'ath11k.mem_profile=%s\n' "$(safe_tok "$mprof" 16)"
+
+	bm=0
+	[ -d "$R/sys/module/qca_nss_bridge_mgr" ] && bm=1
+	printf 'mod.qca_nss_bridge_mgr=%s\n' "$bm"
+
+	bat=0
+	[ -d "$R/sys/module/batman_adv" ] && bat=1
+	printf 'mod.batman_adv=%s\n' "$bat"
+
+	links_total=0
+	radios_n=0
+	for f in "$R"/sys/kernel/debug/ath11k/*/dbg_infra/links; do
+		[ -r "$f" ] || continue
+		radios_n=$((radios_n + 1))
+		cnt=$(grep -c '^link id' "$f" 2>/dev/null)
+		cnt=$(safe_uint "$cnt" 0)
+		links_total=$((links_total + cnt))
+	done
+	if [ "$radios_n" -gt 0 ]; then
+		printf 'ath11k.mesh_offload_radios=%d mesh_offload_links=%d\n' "$radios_n" "$links_total"
+	else
+		printf '%s\n' "ath11k.mesh_offload_links=unavailable"
+	fi
+
+	# Note: intentionally do NOT read nss_mesh/dump_nss_mpath_table because
+	# opening it triggers an active firmware dump.
+	print_ecm_totals
+	print_n2h_summary
+	print_wifili_summary
+	print_fw_logs_status
+}
+
+# Print sanitized info, mesh_param, survey, station dump, and mpath dump
+# for a single mesh interface, keeping peer-N numbering consistent between
+# station dump and mpath dump.
+dump_mesh_iface() {
+	local iface="$1" label="$2"
+	local safe_if sdir oper car mtu master br_stp
+	local rxp txp rxb txb rxd txd rxe txe
+
+	safe_if=$(safe_ifname "$iface")
+	printf '\n=== %s ===\n' "$label"
+	printf 'iface=%s\n' "$safe_if"
+
+	sdir="$R/sys/class/net/$iface"
+	if [ -d "$sdir" ]; then
+		oper=$(safe_tok "$(read_one "$sdir/operstate")" 16)
+		car=$(safe_uint "$(read_one "$sdir/carrier")" "unknown")
+		mtu=$(safe_uint "$(read_one "$sdir/mtu")" "unknown")
+		printf 'link.operstate=%s carrier=%s mtu=%s\n' "$oper" "$car" "$mtu"
+		if [ -L "$sdir/master" ]; then
+			master=$(readlink "$sdir/master" 2>/dev/null)
+			master=$(basename "$master")
+			printf 'link.master=%s\n' "$(safe_ifname "$master")"
+			if [ -r "$R/sys/class/net/$master/bridge/stp_state" ]; then
+				br_stp=$(safe_uint "$(read_one "$R/sys/class/net/$master/bridge/stp_state")" "unknown")
+				printf 'link.bridge_stp=%s\n' "$br_stp"
+			fi
+		else
+			printf '%s\n' "link.master=none"
+		fi
+		if [ -d "$sdir/statistics" ]; then
+			rxp=$(safe_uint "$(read_one "$sdir/statistics/rx_packets")" 0)
+			txp=$(safe_uint "$(read_one "$sdir/statistics/tx_packets")" 0)
+			rxb=$(safe_uint "$(read_one "$sdir/statistics/rx_bytes")" 0)
+			txb=$(safe_uint "$(read_one "$sdir/statistics/tx_bytes")" 0)
+			rxd=$(safe_uint "$(read_one "$sdir/statistics/rx_dropped")" 0)
+			txd=$(safe_uint "$(read_one "$sdir/statistics/tx_dropped")" 0)
+			rxe=$(safe_uint "$(read_one "$sdir/statistics/rx_errors")" 0)
+			txe=$(safe_uint "$(read_one "$sdir/statistics/tx_errors")" 0)
+			printf 'netdev rx_pkts=%s tx_pkts=%s rx_bytes=%s tx_bytes=%s rx_drop=%s tx_drop=%s rx_err=%s tx_err=%s\n' \
+				"$rxp" "$txp" "$rxb" "$txb" "$rxd" "$txd" "$rxe" "$txe"
+		fi
+	else
+		printf '%s\n' "link=sysfs_unavailable"
+	fi
+
+	# Bridge FDB count only (never print MACs)
+	if command -v bridge >/dev/null 2>&1 && [ -L "$sdir/master" ]; then
+		bridge fdb show brport "$iface" 2>/dev/null | awk '
+			/^[0-9A-Fa-f][0-9A-Fa-f]:/ {
+				tot++
+				if ($0 ~ /permanent|self/) perm++
+				else dyn++
+			}
+			END { printf "bridge_fdb total=%d dynamic=%d permanent=%d\n", tot+0, dyn+0, perm+0 }'
+	fi
+
+	if ! command -v iw >/dev/null 2>&1 || ! valid_cmd_ifname "$iface"; then
+		printf '%s\n' "iw_details=unavailable"
+		return
+	fi
+
+	# Radio/channel info (strict whitelist: type, channel, freq, width, txpower;
+	# never emit addr, ssid, or mesh id)
+	iw dev "$iface" info 2>/dev/null | awk '
+		/^[ \t]*type / {
+			t = $2
+			if (NF >= 3 && $3 == "point") t = t "_point"
+			if (t ~ /^[A-Za-z_]+$/) type = t
+		}
+		/^[ \t]*channel / {
+			ch = $2
+			if (ch ~ /^[0-9]+$/) channel = ch
+			if (match($0, /\([0-9]+ MHz\)/)) {
+				f = substr($0, RSTART + 1, RLENGTH - 6)
+				freq = f
+			}
+			if (match($0, /width: [0-9]+ MHz/)) {
+				w = substr($0, RSTART + 7, RLENGTH - 11)
+				width = w
+			}
+		}
+		/^[ \t]*txpower / {
+			if ($2 ~ /^[0-9]+(\.[0-9]+)?$/) txp = $2
+		}
+		END {
+			band = "unknown"
+			if (freq + 0 >= 2400 && freq + 0 <= 2500) band = "2.4GHz"
+			else if (freq + 0 >= 5000 && freq + 0 <= 5900) band = "5GHz"
+			else if (freq + 0 >= 5925 && freq + 0 <= 7125) band = "6GHz"
+			printf "radio type=%s band=%s ch=%s freq_mhz=%s width_mhz=%s txpower_dbm=%s\n",
+				(type ? type : "unknown"), band,
+				(channel ? channel : "unknown"),
+				(freq ? freq : "unknown"),
+				(width ? width : "unknown"),
+				(txp ? txp : "unknown")
+		}'
+
+	# Whitelisted numeric mesh parameters
+	iw dev "$iface" get mesh_param 2>/dev/null | awk '
+		/^[ \t]*(mesh_fwding|mesh_gate_announcements|mesh_hwmp_rootmode|mesh_ttl|mesh_rssi_threshold|mesh_auto_open_plinks|mesh_max_peer_links|mesh_plink_timeout|mesh_hwmp_active_path_timeout|mesh_connected_to_gate)[ \t]*=/ {
+			split($0, kv, "=")
+			k = kv[1]; gsub(/[ \t]/, "", k)
+			v = kv[2]; sub(/^[ \t]+/, "", v); sub(/[ \t].*/, "", v)
+			if (v ~ /^-?[0-9]+$/) {
+				sep = (out != "") ? " " : ""; out = out sep k "=" v
+			}
+		}
+		END {
+			if (out != "") printf "mesh_param %s\n", out
+		}'
+
+	# In-use channel survey (CCA / noise / busy time)
+	iw dev "$iface" survey dump 2>/dev/null | awk '
+		/^Survey data/ { flush(); in_use = 0; freq = ""; noise = ""; act = ""; busy = ""; rx = ""; tx = "" }
+		/^[ \t]*frequency:/ {
+			if ($0 ~ /\[in use\]/) in_use = 1
+			if ($2 ~ /^[0-9]+$/) freq = $2
+		}
+		/^[ \t]*noise:/ { if ($2 ~ /^-?[0-9]+$/) noise = $2 }
+		/^[ \t]*channel active time:/ { if ($4 ~ /^[0-9]+$/) act = $4 }
+		/^[ \t]*channel busy time:/ { if ($4 ~ /^[0-9]+$/) busy = $4 }
+		/^[ \t]*channel receive time:/ { if ($4 ~ /^[0-9]+$/) rx = $4 }
+		/^[ \t]*channel transmit time:/ { if ($4 ~ /^[0-9]+$/) tx = $4 }
+		function flush() {
+			if (in_use) {
+				busy_pct = "unknown"
+				if (act != "" && busy != "" && act + 0 > 0) {
+					busy_pct = sprintf("%.1f", 100 * busy / act)
+				}
+				printf "survey freq_mhz=%s noise_dbm=%s active_ms=%s busy_ms=%s busy_pct=%s rx_ms=%s tx_ms=%s\n",
+					(freq ? freq : "unknown"),
+					(noise ? noise : "unknown"),
+					(act ? act : "unknown"),
+					(busy ? busy : "unknown"),
+					busy_pct,
+					(rx ? rx : "unknown"),
+					(tx ? tx : "unknown")
+				printed = 1
+			}
+		}
+		END {
+			flush()
+			if (!printed) print "survey=unavailable"
+		}'
+
+	# Combine station dump and mpath dump in one awk pass using a tag prefix
+	# so peer-1..peer-N stays consistent across both tables without writing any
+	# temporary files to disk (strictly read-only).
+	{
+		iw dev "$iface" station dump 2>/dev/null | sed 's/^/STA|/'
+		iw dev "$iface" mpath dump 2>/dev/null | sed 's/^/MP|/'
+	} | awk -v max_peers="$MAX_PEERS" -v max_paths="$MAX_PATHS" '
+		function is_mac(s) {
+			return (s ~ /^[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]$/)
+		}
+		function anon_peer(m,    lm) {
+			lm = tolower(m)
+			if (lm == "00:00:00:00:00:00") return "none"
+			if (!(lm in peer_map)) {
+				peer_seq++
+				peer_map[lm] = "peer-" peer_seq
+			}
+			return peer_map[lm]
+		}
+		function anon_node(m,    lm) {
+			lm = tolower(m)
+			if (lm == "00:00:00:00:00:00") return "none"
+			if (lm in peer_map) return peer_map[lm]
+			if (!(lm in dst_map)) {
+				dst_seq++
+				dst_map[lm] = "dst-" dst_seq
+			}
+			return dst_map[lm]
+		}
+		function clean_rate(s,    tok, i, n, out, mbps) {
+			# Extract numeric MBit/s and safe mode/width tokens only
+			n = split(s, tok, /[ \t]+/)
+			mbps = ""
+			out = ""
+			for (i = 1; i <= n; i++) {
+				if (tok[i] ~ /^[0-9]+(\.[0-9]+)?$/ && i < n && tok[i+1] ~ /^MBit\/s$/) {
+					mbps = tok[i] "Mbps"
+				} else if (tok[i] ~ /^(HE|VHT|HT|EHT)-MCS$/ && i < n && tok[i+1] ~ /^[0-9]+$/) {
+					sep = (out != "") ? "/" : ""; out = out sep tok[i] tok[i+1]
+				} else if (tok[i] ~ /^[0-9]+MHz$/) {
+					sep = (out != "") ? "/" : ""; out = out sep tok[i]
+				} else if (tok[i] ~ /^(HE|VHT)-NSS$/ && i < n && tok[i+1] ~ /^[0-9]+$/) {
+					sep = (out != "") ? "/" : ""; out = out sep "NSS" tok[i+1]
+				}
+			}
+			if (mbps == "") return "unknown"
+			return (out != "") ? mbps "(" out ")" : mbps
+		}
+		function flush_sta(    p) {
+			if (cur_peer == "") return
+			sta_total++
+			if (plink == "ESTAB") {
+				sta_estab++
+				if (rxp == "0" || txp == "0") sta_estab_zero++
+				if (inact + 0 > 5000) sta_estab_stale++
+				if (lps == "LIGHT" || lps == "DEEP") sta_ps_active++
+				if (pps == "LIGHT" || pps == "DEEP") sta_ps_active++
+			}
+			if (sta_shown < max_peers) {
+				printf "peer=%s plink=%s auth=%s/%s inact_ms=%s conn_s=%s sig_dbm=%s sig_avg=%s rx_pkts=%s tx_pkts=%s rx_bytes=%s tx_bytes=%s tx_ret=%s tx_fail=%s rx_drop=%s bcn_rx=%s alm=%s ps=%s/%s tx_rate=%s rx_rate=%s exp_mbps=%s\n",
+					cur_peer, plink, authen, author, inact, conn, sig, sig_avg,
+					rxp, txp, rxb, txb, txret, txfail, rxdrop, bcn, alm, lps, pps,
+					txrate, rxrate, exp_t
+				sta_shown++
+			}
+			cur_peer = ""
+		}
+		/^STA\|/ {
+			line = substr($0, 5)
+			if (line ~ /^Station /) {
+				flush_sta()
+				split(line, a, /[ \t]+/)
+				if (!is_mac(a[2])) next
+				cur_peer = anon_peer(a[2])
+				plink = "unknown"; authen = "?"; author = "?"
+				inact = "?"; conn = "?"; sig = "?"; sig_avg = "?"
+				rxp = txp = rxb = txb = "?"
+				txret = txfail = rxdrop = bcn = "?"
+				alm = "?"; lps = "?"; pps = "?"
+				txrate = "unknown"; rxrate = "unknown"; exp_t = "?"
+				next
+			}
+			if (cur_peer == "") next
+			if (line ~ /^[ \t]*inactive time:/) {
+				sub(/.*inactive time:[ \t]*/, "", line); sub(/[ \t].*/, "", line)
+				if (line ~ /^[0-9]+$/) inact = line
+			} else if (line ~ /^[ \t]*connected time:/) {
+				sub(/.*connected time:[ \t]*/, "", line); sub(/[ \t].*/, "", line)
+				if (line ~ /^[0-9]+$/) conn = line
+			} else if (line ~ /^[ \t]*rx bytes:/) {
+				sub(/.*rx bytes:[ \t]*/, "", line); sub(/[ \t].*/, "", line)
+				if (line ~ /^[0-9]+$/) rxb = line
+			} else if (line ~ /^[ \t]*tx bytes:/) {
+				sub(/.*tx bytes:[ \t]*/, "", line); sub(/[ \t].*/, "", line)
+				if (line ~ /^[0-9]+$/) txb = line
+			} else if (line ~ /^[ \t]*rx packets:/) {
+				sub(/.*rx packets:[ \t]*/, "", line); sub(/[ \t].*/, "", line)
+				if (line ~ /^[0-9]+$/) rxp = line
+			} else if (line ~ /^[ \t]*tx packets:/) {
+				sub(/.*tx packets:[ \t]*/, "", line); sub(/[ \t].*/, "", line)
+				if (line ~ /^[0-9]+$/) txp = line
+			} else if (line ~ /^[ \t]*tx retries:/) {
+				sub(/.*tx retries:[ \t]*/, "", line); sub(/[ \t].*/, "", line)
+				if (line ~ /^[0-9]+$/) txret = line
+			} else if (line ~ /^[ \t]*tx failed:/) {
+				sub(/.*tx failed:[ \t]*/, "", line); sub(/[ \t].*/, "", line)
+				if (line ~ /^[0-9]+$/) txfail = line
+			} else if (line ~ /^[ \t]*rx drop misc:/) {
+				sub(/.*rx drop misc:[ \t]*/, "", line); sub(/[ \t].*/, "", line)
+				if (line ~ /^[0-9]+$/) rxdrop = line
+			} else if (line ~ /^[ \t]*beacon rx:/) {
+				sub(/.*beacon rx:[ \t]*/, "", line); sub(/[ \t].*/, "", line)
+				if (line ~ /^[0-9]+$/) bcn = line
+			} else if (line ~ /^[ \t]*signal:/) {
+				sub(/.*signal:[ \t]*/, "", line); sub(/[ \t].*/, "", line)
+				if (line ~ /^-?[0-9]+$/) sig = line
+			} else if (line ~ /^[ \t]*signal avg:/) {
+				sub(/.*signal avg:[ \t]*/, "", line); sub(/[ \t].*/, "", line)
+				if (line ~ /^-?[0-9]+$/) sig_avg = line
+			} else if (line ~ /^[ \t]*tx bitrate:/) {
+				sub(/.*tx bitrate:[ \t]*/, "", line)
+				txrate = clean_rate(line)
+			} else if (line ~ /^[ \t]*rx bitrate:/) {
+				sub(/.*rx bitrate:[ \t]*/, "", line)
+				rxrate = clean_rate(line)
+			} else if (line ~ /^[ \t]*expected throughput:/) {
+				sub(/.*expected throughput:[ \t]*/, "", line); sub(/Mbps.*/, "", line)
+				if (line ~ /^[0-9]+(\.[0-9]+)?$/) exp_t = line
+			} else if (line ~ /^[ \t]*mesh plink:/) {
+				sub(/.*mesh plink:[ \t]*/, "", line); sub(/[ \t].*/, "", line)
+				if (line ~ /^[A-Z_]+$/) plink = line
+			} else if (line ~ /^[ \t]*mesh airtime link metric:/) {
+				sub(/.*mesh airtime link metric:[ \t]*/, "", line); sub(/[ \t].*/, "", line)
+				if (line ~ /^[0-9]+$/) alm = line
+			} else if (line ~ /^[ \t]*mesh local PS mode:/) {
+				sub(/.*mesh local PS mode:[ \t]*/, "", line); sub(/[ \t].*/, "", line)
+				if (line ~ /^[A-Z_]+$/) lps = line
+			} else if (line ~ /^[ \t]*mesh peer PS mode:/) {
+				sub(/.*mesh peer PS mode:[ \t]*/, "", line); sub(/[ \t].*/, "", line)
+				if (line ~ /^[A-Z_]+$/) pps = line
+			} else if (line ~ /^[ \t]*authenticated:/) {
+				sub(/.*authenticated:[ \t]*/, "", line); sub(/[ \t].*/, "", line)
+				if (line ~ /^(yes|no)$/) authen = line
+			} else if (line ~ /^[ \t]*authorized:/) {
+				sub(/.*authorized:[ \t]*/, "", line); sub(/[ \t].*/, "", line)
+				if (line ~ /^(yes|no)$/) author = line
+			}
+			next
+		}
+		/^MP\|/ {
+			flush_sta()
+			line = substr($0, 4)
+			n = split(line, f, /[ \t]+/)
+			if (n < 10 || !is_mac(f[1]) || !is_mac(f[2]) || f[10] !~ /^0x[0-9a-fA-F]+$/) next
+			mp_total++
+			dst = anon_node(f[1])
+			nh  = anon_node(f[2])
+			sn  = (f[4] ~ /^[0-9]+$/) ? f[4] : "?"
+			met = (f[5] ~ /^[0-9]+$/) ? f[5] : "?"
+			ql  = (f[6] ~ /^[0-9]+$/) ? f[6] : "?"
+			expt = (f[7] ~ /^[0-9]+$/) ? f[7] : "?"
+			dti = (f[8] ~ /^[0-9]+$/) ? f[8] : "?"
+			drt = (f[9] ~ /^[0-9]+$/) ? f[9] : "?"
+			flg = (f[10] ~ /^0x[0-9A-Fa-f]+$/) ? f[10] : "?"
+			hop = (f[11] ~ /^[0-9]+$/) ? f[11] : "?"
+			pch = (f[12] ~ /^[0-9]+$/) ? f[12] : "?"
+			if (ql != "?" && ql + 0 > 0) mp_nonzero_qlen++
+			if (flg ~ /^0x[0-9A-Fa-f]+$/) {
+				fv = 0
+				hex = tolower(substr(flg, 3))
+				for (i = 1; i <= length(hex); i++) {
+					c = substr(hex, i, 1)
+					fv = fv * 16 + index("0123456789abcdef", c) - 1
+				}
+				if (int(fv) % 2 == 1) mp_active++
+				# NL80211_MPATH_FLAG_RESOLVED is bit 4. Bit 2 only validates the sequence number.
+				if (int(fv / 16) % 2 == 1) mp_resolved++
+			}
+			if (mp_shown < max_paths) {
+				printf "mpath dst=%s nh=%s sn=%s metric=%s qlen=%s exp_ms=%s dtim=%s dret=%s flags=%s hops=%s chg=%s\n",
+					dst, nh, sn, met, ql, expt, dti, drt, flg, hop, pch
+				mp_shown++
+			}
+		}
+		END {
+			flush_sta()
+			printf "peers_summary total=%d estab=%d estab_zero_pkts=%d estab_inact_gt5s=%d ps_non_active=%d\n",
+				sta_total + 0, sta_estab + 0, sta_estab_zero + 0, sta_estab_stale + 0, sta_ps_active + 0
+			if (sta_total > max_peers) printf "peers_truncated=%d\n", sta_total - max_peers
+			printf "mpath_summary total=%d active=%d resolved=%d nonzero_qlen=%d\n",
+				mp_total + 0, mp_active + 0, mp_resolved + 0, mp_nonzero_qlen + 0
+			if (mp_total > max_paths) printf "mpath_truncated=%d\n", mp_total - max_paths
+			if (sta_estab > 0 && mp_total == 0) print "hint=estab_peer_without_mpath"
+			if (sta_estab_zero > 0) print "hint=estab_peer_zero_traffic"
+			if (sta_estab_stale > 0) print "hint=estab_peer_inactive_gt5s"
+			if (mp_nonzero_qlen > 0) print "hint=mpath_nonzero_qlen"
+			if (sta_ps_active > 0) print "hint=mesh_power_save_active"
+		}'
+}
+
+print_batman_summary() {
+	local bat_found=0 d bname
+	printf '\n%s\n' "=== batman_adv ==="
+	for d in "$R"/sys/class/net/bat*; do
+		[ -d "$d" ] || continue
+		bname=$(basename "$d")
+		bat_found=1
+		printf 'bat_iface=%s operstate=%s carrier=%s mtu=%s\n' \
+			"$(safe_ifname "$bname")" \
+			"$(safe_tok "$(read_one "$d/operstate")" 16)" \
+			"$(safe_uint "$(read_one "$d/carrier")" "unknown")" \
+			"$(safe_uint "$(read_one "$d/mtu")" "unknown")"
+	done
+
+	if ! command -v batctl >/dev/null 2>&1; then
+		printf '%s\n' "batctl=unavailable"
+		return
+	fi
+
+	if [ "$bat_found" = 0 ]; then
+		printf '%s\n' "batman_adv=not_active"
+		return
+	fi
+
+	# Interfaces count (sanitize names)
+	batctl if 2>/dev/null | awk '
+		BEGIN { n = 0 }
+		/^[A-Za-z0-9._@-]+:/ {
+			s = $1; sub(":$", "", s)
+			st = ($2 ~ /^(active|inactive)$/) ? $2 : "unknown"
+			if (s !~ /^(phy[0-9]+-(mesh|ap|sta)[0-9]+|wlan[0-9]+(-[0-9]+)?|mesh[0-9]+|eth[0-9]+(\.[0-9]+)?|lan[0-9]*(\.[0-9]+)?|wan[0-9]*(\.[0-9]+)?)$/) s = "iface-other"
+			if (n < 8) printf "bat_member=%s state=%s\n", s, st
+			n++
+		}
+		END { printf "bat_member_count=%d\n", n }'
+
+	# Neighbors (anonymize MACs, skip header lines containing MainIF/MAC)
+	batctl n 2>/dev/null | awk -v maxb="$MAX_BAT" '
+		function is_mac(s) {
+			return (s ~ /^[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]$/)
+		}
+		function clean_if(s) {
+			gsub(/[][]/, "", s)
+			if (s ~ /^(phy[0-9]+-(mesh|ap|sta)[0-9]+|wlan[0-9]+(-[0-9]+)?|mesh[0-9]+|eth[0-9]+(\.[0-9]+)?|lan[0-9]*(\.[0-9]+)?|wan[0-9]*(\.[0-9]+)?)$/) return s
+			return "iface-other"
+		}
+		/^\[/ || /MainIF\/MAC/ || /^IF / || /^Neighbor / { next }
+		{
+			mac = ""; seen = "?"; tput = ""; bif = "unknown"
+			for (i = 1; i <= NF; i++) {
+				t = $i
+				if (mac == "" && is_mac(t)) mac = tolower(t)
+				else if (t ~ /^[0-9]+(\.[0-9]+)?s$/) seen = t
+				else if (t ~ /^\[.*\]$/) bif = clean_if(t)
+				else if (t ~ /^[0-9]+(\.[0-9]+)?$/ && i > 1) tput = t
+			}
+			if (mac == "" && is_mac($2)) mac = tolower($2)
+			if (mac == "") next
+			if (is_mac($1) == 0 && $1 ~ /^[A-Za-z0-9._@-]+$/ && bif == "unknown") bif = clean_if($1)
+			if (!(mac in nmap)) { nseq++; nmap[mac] = "nbr-" nseq }
+			total++
+			if (shown < maxb) {
+				printf "bat_nbr=%s if=%s last_seen=%s%s\n",
+					nmap[mac], bif, seen, (tput != "" ? " tput=" tput : "")
+				shown++
+			}
+		}
+		END {
+			printf "bat_nbr_count=%d\n", total + 0
+		}'
+
+	# Originators (anonymize originator and next-hop MACs)
+	batctl o 2>/dev/null | awk -v maxb="$MAX_BAT" '
+		function is_mac(s) {
+			return (s ~ /^[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]$/)
+		}
+		function clean_if(s) {
+			gsub(/[][]/, "", s)
+			if (s ~ /^(phy[0-9]+-(mesh|ap|sta)[0-9]+|wlan[0-9]+(-[0-9]+)?|mesh[0-9]+|eth[0-9]+(\.[0-9]+)?|lan[0-9]*(\.[0-9]+)?|wan[0-9]*(\.[0-9]+)?)$/) return s
+			return "iface-other"
+		}
+		function anon(m,    lm) {
+			lm = tolower(m)
+			if (!(lm in map)) { seq++; map[lm] = "node-" seq }
+			return map[lm]
+		}
+		/^\[/ || /MainIF\/MAC/ || /^Originator / { next }
+		{
+			best = 0
+			om = ""; nh = ""; seen = "?"; score = "?"; bif = "unknown"
+			for (i = 1; i <= NF; i++) {
+				t = $i
+				if (t == "*") { best = 1; continue }
+				if (is_mac(t)) {
+					if (om == "") om = t
+					else if (nh == "") nh = t
+				} else if (t ~ /^[0-9]+(\.[0-9]+)?s$/) {
+					seen = t
+				} else if (t ~ /^\([0-9]+(\.[0-9]+)?\)$/) {
+					score = substr(t, 2, length(t) - 2)
+				} else if (t == "(" && i < NF && $(i+1) ~ /^[0-9]+(\.[0-9]+)?\)?$/) {
+					s = $(i+1); sub(/\)$/, "", s); score = s
+				} else if (t ~ /^\[.*\]$/) {
+					bif = clean_if(t)
+				}
+			}
+			if (om == "") next
+			total++
+			if (shown < maxb) {
+				printf "bat_orig=%s best=%d last_seen=%s score=%s nh=%s if=%s\n",
+					anon(om), best, seen, score, (nh != "" ? anon(nh) : "none"), bif
+				shown++
+			}
+		}
+		END {
+			printf "bat_orig_count=%d\n", total + 0
+		}'
+
+	# Whitelisted numeric statistics
+	batctl s 2>/dev/null | awk '
+		/^[ \t]*[A-Za-z0-9_\/-]+:[ \t]*[0-9]+[ \t]*$/ {
+			if (shown >= 20) next
+			k = $0; sub(/:.*/, "", k); gsub(/^[ \t]+/, "", k)
+			v = $0; sub(/.*:[ \t]*/, "", v); gsub(/[ \t]+$/, "", v)
+			printf "bat_stat.%s=%s\n", k, v
+			shown++
+		}'
+}
+
+run_mesh_report() {
+	local mesh_ifs idx iface
+
+	print_header
+	print_mesh_context
+
+	printf '\n%s\n' "=== mesh_interfaces ==="
+	if ! command -v iw >/dev/null 2>&1; then
+		printf '%s\n' "iw=unavailable"
+		# Still surface sysfs counters for any mesh-named netdev
+		idx=0
+		for d in "$R"/sys/class/net/*mesh* "$R"/sys/class/net/wlan*; do
+			[ -d "$d/statistics" ] || continue
+			[ "$idx" -lt 4 ] || break
+			idx=$((idx + 1))
+			iface=$(basename "$d")
+			dump_mesh_iface "$iface" "mesh-$idx"
+		done
+		[ "$idx" -gt 0 ] || printf '%s\n' "mesh_ifaces=none_detected"
+	else
+		mesh_ifs=$(iw dev 2>/dev/null | awk '
+			/^[ \t]*Interface / { cur = $2 }
+			/^[ \t]*type / {
+				if ($2 == "mesh" && $3 == "point" && cur != "") {
+					if (cur ~ /^[A-Za-z0-9._@-]+$/ && cur !~ /^-/ && length(cur) <= 15) {
+						print cur
+						n++
+						if (n >= 4) exit
+					}
+					cur = ""
+				} else {
+					cur = ""
+				}
+			}')
+		if [ -z "$mesh_ifs" ]; then
+			printf '%s\n' "mesh_ifaces=none_detected"
+		else
+			idx=0
+			for iface in $mesh_ifs; do
+				idx=$((idx + 1))
+				dump_mesh_iface "$iface" "mesh-$idx"
+			done
+		fi
+	fi
+
+	print_batman_summary
+}
+
+case "$MODE" in
+	nss)  run_nss_report  | sanitize_and_cap ;;
+	mesh) run_mesh_report | sanitize_and_cap ;;
+esac

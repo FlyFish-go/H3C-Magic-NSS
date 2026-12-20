@@ -388,6 +388,12 @@ start_service() {
 	procd_close_instance
 }
 
+# LuCI Save & Apply and rollback both emit config.change. Only reload
+# the port lists. Offload and memory parameters are sampled at boot.
+service_triggers() {
+	procd_add_reload_trigger nss
+}
+
 # What can change on a running plane: the lists of ports ECM does not
 # accelerate. Existing acceleration rules are dropped when a list changed,
 # conntrack is left alone - the connections carry on over the Linux path and

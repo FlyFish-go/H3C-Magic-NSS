@@ -12,8 +12,8 @@
 
 include $(TOPDIR)/rules.mk
 
-LUCI_TITLE:=LuCI status page for NSS offloading
-LUCI_DESCRIPTION:=Status -> NSS Offload: renders 'nss-status -j' (firmware state, \
+LUCI_TITLE:=LuCI management for NSS offloading
+LUCI_DESCRIPTION:=Network -> NSS Offload: configures NSS, exports diagnostics, renders 'nss-status -j' (firmware state, \
  cores, ports, Wi-Fi radios, ECM acceleration counts, SQM and fast-lane health), and \
  adds the NSS core load and the ECM-accelerated connections to Status -> Overview.
 # IPQ50xx only. Selecting nss-tools on the other targets as well made

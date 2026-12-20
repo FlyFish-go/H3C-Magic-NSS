@@ -1,118 +1,443 @@
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8"
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:163
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:178
 msgid "%s IPv4 / %s IPv6 / %s multicast"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:160
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:457
+msgid "%s packets"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:175
 msgid "%s pkts/s (NSS→host)"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:165
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:266
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:278
+msgid "0 (auto)"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:439
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:441
+msgid "0 (profile default)"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:450
+msgid "0 (unset)"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:279
+msgid "1 (1G)"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:267
+msgid "1 (high / 1G)"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:182
+msgid "1 GB"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:280
+msgid "2 (512M)"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:268
+msgid "2 (medium / 512M)"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:180
+msgid "256 MB (low memory)"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:281
+msgid "3 (256M)"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:269
+msgid "3 (low / 256M)"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:181
+msgid "512 MB"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/diagnostics.js:44
+msgid ""
+"Acceleration rules cleared. Eligible flows will be accelerated again "
+"automatically."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:179
+msgid "Auto (recommended)"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:178
+msgid ""
+"Automatic sizing is recommended. A profile larger than physical RAM can "
+"exhaust memory or prevent radios from starting."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:180
 msgid "Bridge offload (bridge-mgr)"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:343
+msgid "Buffer pool stats not available"
 msgstr ""
 
 #: package/nss/luci-app-nss/htdocs/luci-static/resources/view/status/include/16_nss_offload.js:18
 msgid "CPU temperature"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:162
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/diagnostics.js:54
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:135
+msgid "Cancel"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/diagnostics.js:87
+msgid "Clear acceleration rules"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/diagnostics.js:51
+msgid "Clear acceleration rules?"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/diagnostics.js:57
+msgid "Clear rules"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/diagnostics.js:26
+msgid "Close"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/diagnostics.js:78
+msgid "Collect a snapshot of offloading, memory and packet counters."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/diagnostics.js:79
+msgid ""
+"Collect mesh link and path statistics during a disruption, before restarting "
+"Wi-Fi."
+msgstr ""
+
+#: package/nss/luci-app-nss/root/usr/share/rpcd/acl.d/luci-app-nss.json:21
+msgid "Configure NSS offloading"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:462
+msgid ""
+"Configured limits and runtime parameters (not live usage). Note: module "
+"parameter qos_mem_size is in MiB, while sysctl dev.nss.n2hcfg.qos_mem_size "
+"is reported in bytes."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/diagnostics.js:85
+msgid "Connection acceleration"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:288
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:334
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:368
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:379
+msgid "Core"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/diagnostics.js:46
+msgid ""
+"Could not clear the rules. Check that ECM is running and that you have write "
+"access."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/diagnostics.js:35
+msgid ""
+"Could not collect this report. Check the installed NSS tools and your "
+"permissions."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:416
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:424
+msgid "Count"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:414
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:422
+msgid "Counter"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:356
+msgid "Cumulative counters since boot or driver load."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:290
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:336
+msgid "Current free"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:291
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:337
+msgid "Current used"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:373
+msgid "Default alloc fails"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:384
+msgid "Default alloc fails (payload / no-payload)"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:327
+msgid "Default pbuf"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:144
+msgid "Defaults are ready for review. Use Save & Apply to keep them."
+msgstr ""
+
+#: package/nss/luci-app-nss/root/usr/share/luci/menu.d/luci-app-nss.json:56
+msgid "Diagnostics"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/diagnostics.js:31
+msgid "Download report"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:461
+msgid "Driver memory configuration"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:360
+msgid "Drops and allocation failures (cumulative)"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:177
 #: package/nss/luci-app-nss/htdocs/luci-static/resources/view/status/include/16_nss_offload.js:119
 msgid "ECM accelerated connections"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:164
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:179
 msgid "ECM not loaded"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:144
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:419
+msgid "EDMA error counters"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:159
 msgid ""
 "Each standalone switch port reaches the firmware as its own VLAN node on the "
 "GMAC above. A bridge has one node that all its switch ports share, and a "
 "VLAN-aware bridge has one for each of its VLANs."
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:177
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:129
+msgid ""
+"Enable NSS and Wi-Fi offload, select automatic memory sizing and clear both "
+"port lists? Other settings are kept."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:164
+msgid "Enable NSS offload"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:43
+msgid "Enter at most %d distinct ports per protocol."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:37
+msgid ""
+"Enter individual ports from 1 to 65535 separated by spaces. Ranges are not "
+"supported."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:194
+msgid "Excluded TCP ports"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:198
+msgid "Excluded UDP ports"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:192
 msgid "Fast lane"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:159
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:147
+msgid "Fill Defaults"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:174
 msgid "Firmware"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:21
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:36
 msgid ""
 "Firmware armed but heartbeat silent — check the system log; a reboot returns "
 "to the host stack"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:181
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:196
 msgid "Firmware-attached ports"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:402
+msgid "GMAC glue unexpected RX (rx_unexpected)"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:160
+msgid "General Settings"
 msgstr ""
 
 #: package/nss/luci-app-nss/root/usr/share/rpcd/acl.d/luci-app-nss.json:3
 msgid "Grant access to the NSS offload status page"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:160
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:175
 msgid "Heartbeat"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:22
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:349
+msgid "Host driver live skbs (drv_nss_skb_count)"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:37
 msgid "Host stack (NSS plane not armed)"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:101
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:148
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:385
+msgid "Invalid if / enqueue retries"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:374
+msgid "Invalid if / retries"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:116
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:163
 msgid "Link"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:214
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:193
+msgid ""
+"Matching source or destination ports bypass ECM for IPv4 and IPv6. Enter up "
+"to 32 ports per protocol, separated by spaces. Leave blank to clear."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:177
+msgid "Memory profile"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/diagnostics.js:79
+msgid "Mesh report"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:301
+msgid "Metrics unavailable (helper missing, access denied, or invalid output)."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:494
 #: package/nss/luci-app-nss/htdocs/luci-static/resources/view/status/include/16_nss_offload.js:93
 #: package/nss/luci-app-nss/root/usr/share/luci/menu.d/luci-app-nss.json:3
+#: package/nss/luci-app-nss/root/usr/share/luci/menu.d/luci-app-nss.json:17
 msgid "NSS Offload"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:157
+msgid "NSS Offload Settings"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:331
+msgid "NSS buffer pools"
 msgstr ""
 
 #: package/nss/luci-app-nss/htdocs/luci-static/resources/view/status/include/16_nss_offload.js:114
 msgid "NSS core %s load"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:161
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:176
 #: package/nss/luci-app-nss/htdocs/luci-static/resources/view/status/include/16_nss_offload.js:114
 msgid "NSS core load"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:64
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/diagnostics.js:76
+msgid "NSS diagnostics"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:300
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:307
+msgid "NSS memory, drops, and configuration"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:79
 msgid "NSS offload active (wifili)"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:62
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:77
 msgid "NSS offload active (wifili, 802.11s mesh offloaded)"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:63
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:78
 msgid "NSS offload active (wifili; 802.11s mesh configured, not offloaded)"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/diagnostics.js:78
+msgid "NSS report"
 msgstr ""
 
 #: package/nss/luci-app-nss/htdocs/luci-static/resources/view/status/include/16_nss_offload.js:19
 msgid "NSS temperature"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:194
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:308
+msgid ""
+"No NSS memory, buffer pool, drop, or configuration nodes available (host "
+"mode or driver not loaded)."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:428
+msgid "No counters reported"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:465
+msgid "No driver memory configuration available"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:407
+msgid "No drop or error counters available."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:209
 msgid "No ports attached — host stack"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:92
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:138
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:107
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:153
 msgid "Node"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:20
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:372
+msgid "OCM alloc fails"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:383
+msgid "OCM alloc fails (payload / no-payload)"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:326
+msgid "OCM pbuf"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:35
 msgid "Offload active"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:197
+#: package/nss/luci-app-nss/root/usr/share/luci/menu.d/luci-app-nss.json:40
+msgid "Offload settings"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:212
 msgid ""
 "Offloaded packets are forwarded by the firmware and never reach the host. "
 "\"via host\" / \"to host\" is the host↔firmware exception path — what was "
@@ -127,11 +452,11 @@ msgstr ""
 msgid "Other SoC temperature"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:166
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:181
 msgid "PPPoE manager"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:131
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:146
 msgid ""
 "Packets through the firmware's Wi-Fi data path since boot, per radio. \"RX "
 "(REO)\" is every frame the radio received; \"RX delivered\" counts only "
@@ -139,92 +464,194 @@ msgid ""
 "link show up in the first column only."
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:75
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:100
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:147
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:184
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:328
+msgid "Payload pool"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:289
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:335
+msgid "Pool"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:353
+msgid ""
+"Pool counts and drv_nss_skb_count are current snapshots, not cumulative "
+"totals. Usage percentage is shown only when both current free and a positive "
+"total are reported with free <= total. drv_nss_skb_count has no exported "
+"upper limit, so no percentage is computed."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:90
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:115
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:162
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:199
 msgid "Port"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:116
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:127
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/diagnostics.js:67
+msgid "Preview report"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:131
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:142
 msgid "RX (REO)"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:117
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:128
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:397
+msgid "RX bad descriptor"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:132
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:143
 msgid "RX delivered"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:80
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:189
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:95
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:204
 msgid "RX offloaded"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:103
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:150
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:118
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:165
 msgid "RX packets"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:81
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:190
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:96
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:205
 msgid "RX to host"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:114
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:125
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:129
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:140
 msgid "Radio"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:168
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/diagnostics.js:86
+msgid ""
+"Re-evaluate active connections without rebooting or changing your settings."
+msgstr ""
+
+#: package/nss/luci-app-nss/root/usr/share/rpcd/acl.d/luci-app-nss.json:30
+msgid ""
+"Read NSS and mesh reports and clear acceleration rules with write access"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:158
+msgid ""
+"Restart the router after changing offload or memory settings. Port "
+"exclusions take effect on Save & Apply when ECM is running."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:128
+msgid "Restore default NSS settings?"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:202
+msgid "Restore defaults"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:203
+msgid "Restore page defaults…"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/diagnostics.js:22
+msgid "Review this snapshot before sharing it. Nothing is uploaded."
+msgstr ""
+
+#: package/nss/luci-app-nss/root/usr/share/luci/menu.d/luci-app-nss.json:29
+msgid "Runtime status"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:183
 msgid "SQM shaper"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:77
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:186
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:92
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:201
 msgid "Started"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:95
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:141
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:110
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:156
 msgid "Switch ports"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:135
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:150
 msgid "Switch ports and bridges on the firmware (DSA)"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:78
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:187
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:93
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:202
 msgid "TX offloaded"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:102
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:149
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:117
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:164
 msgid "TX packets"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:115
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:126
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:130
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:141
 msgid "TX sent"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:79
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:188
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:94
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:203
 msgid "TX via host"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:153
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:168
 msgid ""
 "The offloaded share is part of the GMAC's figures above; the totals here are "
 "each port's own switch counters, all its VLANs together."
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:167
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/diagnostics.js:52
+msgid ""
+"This clears all learned ECM rules. Connections remain tracked, but "
+"throughput may drop briefly while rules are rebuilt."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:130
+msgid "This only updates the form. Review the values before saving."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:292
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:338
+msgid "Total"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:171
+msgid ""
+"Turn this off to troubleshoot Wi-Fi or mesh while keeping wired acceleration "
+"enabled."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:165
+msgid ""
+"Turning off NSS moves forwarding to the CPU and may reduce throughput. The "
+"Wi-Fi preference is kept."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:415
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:423
+msgid "Type"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:293
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:339
+msgid "Usage"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:182
 msgid "Wi-Fi data path"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:122
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:170
+msgid "Wi-Fi offload"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:137
 msgid "Wi-Fi radios on the firmware"
 msgstr ""
 
@@ -232,7 +659,7 @@ msgstr ""
 msgid "Wi-Fi temperature"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:69
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:84
 msgid "ath11k not loaded"
 msgstr ""
 
@@ -241,27 +668,37 @@ msgstr ""
 msgid "avg"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:101
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:358
+msgid ""
+"dev.nss.stats.non_zero_stats is 1: zero counters are omitted by the driver "
+"and appear as \"—\"."
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:116
 msgid "down"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:177
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/settings.js:56
+msgid "e.g. 53 443 51820 (leave empty to clear)"
+msgstr ""
+
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:192
 msgid "egress %s pkts / ingress %s pkts — %s marking rules"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:68
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:83
 msgid "host mode"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:66
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:81
 msgid "host mode (mesh configured; firmware supports mesh offload)"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:67
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:82
 msgid "host mode (mesh configured; this NSS firmware has no mesh offload)"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:41
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:56
 msgid "loaded"
 msgstr ""
 
@@ -275,42 +712,42 @@ msgstr ""
 msgid "min"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:77
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:92
 msgid "no"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:175
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:190
 msgid "no NSS shaper"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:175
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:190
 msgid "no NSS shaper on %s"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:41
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:56
 msgid "not loaded"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:171
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:186
 msgid "nsstbl on %s"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:170
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:185
 msgid "nsstbl on %s (a lane on the switch conduit %s)"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:174
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:189
 msgid "off (no queue enabled in /etc/config/sqm)"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:101
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:116
 msgid "up"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:172
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:187
 msgid "upload IGS: %s"
 msgstr ""
 
-#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:77
+#: package/nss/luci-app-nss/htdocs/luci-static/resources/view/nss/status.js:92
 msgid "yes"
 msgstr ""

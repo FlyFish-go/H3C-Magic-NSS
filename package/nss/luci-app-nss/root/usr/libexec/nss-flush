@@ -1,0 +1,6 @@
+#!/bin/sh
+# Clear learned ECM acceleration rules only. Never flush conntrack.
+[ "$#" -eq 0 ] || exit 2
+node=/sys/kernel/debug/ecm/ecm_db/defunct_all
+[ -w "$node" ] || exit 1
+echo 1 > "$node"

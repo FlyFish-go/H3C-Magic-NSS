@@ -5,7 +5,7 @@
 加上高通 NSS 硬件加速（有线 NAT、Wi-Fi offload、PPPoE、VLAN、SQM 队列），以太网走上游的
 `stmmac` 驱动。我们在上面加了HW-A/B/C/D 与 NX54 的板级支持和 256 MB 机型需要的调整。
 
-镜像只带日常必需的部分：中文 LuCI（Aurora 主题）、NSS 状态页、TUN（Tailscale/OpenVPN 用）、
+镜像只带日常必需的部分：中文 LuCI（Aurora 主题）、NSS 管理页、TUN（Tailscale/OpenVPN 用）、
 概览页按硬件计数的「端口流量」面板，以及内存压缩交换（zram）；LAN、Wi-Fi 默认设置和 r10 QSDK 相同。
 其他插件（UPnP、DDNS、WireGuard、SQM 页面、网页终端等）按需自己安装，需要的内核模块在每个版本自己的软件仓库里（见下文「软件源」）。
 
@@ -21,10 +21,18 @@
 
 - RAX3000Q 双频直接读取原厂校准数据，避免改写射频参数引起无线固件反复重启。待故障机复测。
 - 关闭 Wi-Fi 加速时仍为有线 NSS 分配缓冲，并在加载 ECM 前启用连接跟踪事件。512 MB 机型由 ath11k 自动选择 512M 内存配置。
-- 可用 `nss.general.tcp_denied_ports` 和 `nss.general.udp_denied_ports` 指定交给 Linux 处理的端口。每种协议最多 32 个单独端口，源端口或目的端口匹配即生效，支持 IPv4 和 IPv6。保存 UCI 设置后执行 `/etc/init.d/nss reload`，列表有变化时会重建加速规则。
+- 可用 `nss.general.tcp_denied_ports` 和 `nss.general.udp_denied_ports` 指定交给 Linux 处理的端口。每种协议最多 32 个单独端口，源端口或目的端口匹配即生效，支持 IPv4 和 IPv6。在 LuCI 保存并应用后生效。通过 SSH 修改时，提交 UCI 设置后执行 `/etc/init.d/nss reload`。
 - 普通 802.11s 组网已内置 `wpad-mesh-mbedtls`。需要 B.A.T.M.A.N. advanced 的用户，等 pre.9 镜像和对应软件源发布后，可在 pre.9 上用 `apk update && apk add kmod-batman-adv batctl-default luci-proto-batman-adv` 安装。不要跨版本安装内核模块。
 
 [NX54 早期批次 2.4 GHz 认证问题](https://github.com/FlyFish-go/H3C-Magic-NSS/issues/9)和 [5 GHz Mesh 断流](https://github.com/FlyFish-go/H3C-Magic-NSS/issues/10)仍在跟踪。
+
+### LuCI 管理 NSS
+
+在「网络 → NSS 硬件加速」里可以查看运行状态、修改加速设置和导出诊断报告。原来的「状态 → NSS 硬件加速」仍可查看运行状态。
+
+- **排查 Mesh 断流**：先在两端的「故障诊断」里预览并下载 Mesh 报告，尽量在重启 Wi-Fi 之前采集。报告保存在浏览器本地，请检查内容后再分享。要对比关闭无线加速的效果，请保持 NSS 总开关开启，只关闭 Wi-Fi 加速，保存并应用后手动重启路由器。
+- **生效时间**：NSS 总开关、Wi-Fi 加速和内存档位在下次启动时生效。内存建议保持自动，强制更高档位可能导致内存不足。端口排除列表在 ECM 运行时可直接应用。
+- **清除加速规则**：需要写权限并二次确认。现有连接会重新判断是否加速，短时间内吞吐量可能下降。此操作保留连接跟踪记录和配置。
 
 ## 和 kuncy7 上游的区别
 
@@ -34,7 +42,7 @@
   12.2 没有这个问题。详情见 [kuncy7/openwrt-nss-edma#64](https://github.com/kuncy7/openwrt-nss-edma/issues/64)。
 - 256 MB 机型的内存调整（NSS 主机缓冲池上限、VM 预留），默认设置下 5G 满速下载会 OOM。
 - 引导程序传入的 NAND ECC 强度（QPIC），以及 H3C 原厂网页升级包格式（`mkh3cqca`）。
-- 镜像自带 LuCI 和日常使用的默认设置（上游镜像不带 LuCI、Wi-Fi 默认关闭）；NSS 状态页加了简体中文翻译。
+- 镜像自带 LuCI 和日常使用的默认设置（上游镜像不带 LuCI、Wi-Fi 默认关闭）；NSS 管理页提供简体中文翻译。
 - 修复：射频在 netifd 启动之后才加载时，全新配置下 netifd 读不到无线配置，默认开启的 Wi-Fi 起不来。
 - 修复：NSS 固件接管网卡时，网卡里没发完的包让发送队列一直停着，开机后可能出现发送超时、LAN 口全断（已提交上游 [kuncy7/openwrt-nss-edma#74](https://github.com/kuncy7/openwrt-nss-edma/pull/74)）。
 - 「端口流量」面板（状态 → 概览）：NSS 接管后接口统计不再计数，面板改读交换芯片和网卡的硬件计数器。
@@ -123,7 +131,7 @@ board support (same boards as openwrt/openwrt#26453), 256 MB memory tuning, and 
 firmware 12.2-156 because 12.5-210 leaks host payload buffers on these boards with high-retry Wi-Fi
 clients (kuncy7/openwrt-nss-edma#64). Install `*-factory.ubi` into a spare slot from the
 H3C-NX30-Uboot (v0.1.0+) rescue page; upgrade with `*-sysupgrade.bin`. The images are lean: LuCI
-(Chinese, Aurora theme), the NSS status page, kmod-tun, a port traffic table and zram swap; other apps
+(Chinese, Aurora theme), the NSS management page, kmod-tun, a port traffic table and zram swap; other apps
 install from the official feeds, and each release publishes its own package repository (kernel modules,
 toolchain libraries such as libstdcpp6) on GitHub Pages, which the image uses instead of the official
 target feed. Defaults are the QSDK ones: LAN 192.168.10.1, Wi-Fi `OpenWrt` / `OpenWrt-5G` with key

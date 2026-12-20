@@ -44,7 +44,7 @@ jobs:
         run: |
           set -euo pipefail
           files=""
-          for f in package/nss/nss-tools/files/*; do
+          for f in package/nss/nss-tools/files/* package/nss/luci-app-nss/root/usr/libexec/nss-*; do
             case "$f" in *.json|*.js|*.config|*.sysctl) continue ;; esac
             files="$files $f"
           done
@@ -57,7 +57,7 @@ jobs:
       - name: Parse every shipped script with busybox ash
         run: |
           set -euo pipefail
-          for f in package/nss/nss-tools/files/*; do
+          for f in package/nss/nss-tools/files/* package/nss/luci-app-nss/root/usr/libexec/nss-*; do
             case "$f" in *.json|*.js|*.config|*.sysctl) continue ;; esac
             busybox sh -n "$f"
           done
@@ -70,6 +70,15 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install busybox
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends busybox-static
+
+      - name: Check LuCI NSS management
+        run: |
+          set -euo pipefail
+          tests=package/nss/luci-app-nss/tests
+          python3 "$tests/management.test.py"
+          node "$tests/settings.test.js"
+          bash "$tests/metrics.test.sh"
+          busybox ash "$tests/report.test.sh"
 
       - name: Check RA74 descriptor allocation
         run: |
