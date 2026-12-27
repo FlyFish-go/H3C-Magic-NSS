@@ -2,6 +2,8 @@
 'require view';
 'require fs';
 'require ui';
+'require poll';
+'require dom';
 
 function downloadReport(name, text) {
 	var url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
@@ -14,7 +16,8 @@ function downloadReport(name, text) {
 }
 
 function showReport(kind, title) {
-	return fs.exec('/usr/libexec/nss-report', [kind]).then(function(res) {
+	var history = (kind === 'recent' || kind === 'event');
+	return fs.exec(history ? '/usr/libexec/nss-history' : '/usr/libexec/nss-report', [kind]).then(function(res) {
 		if (res.code !== 0 || !res.stdout || !res.stdout.trim())
 			throw new Error();
 
@@ -70,13 +73,87 @@ function reportRow(kind, title, description) {
 	]);
 }
 
+function historyCommand(cmd) {
+	return fs.exec('/usr/libexec/nss-history', [cmd]).then(function(res) {
+		if (res.code !== 0)
+			throw new Error();
+		return res.stdout;
+	});
+}
+
+function getHistory() {
+	return historyCommand('status').then(JSON.parse).catch(function() { return null; });
+}
+
+function historyControls(container, state) {
+	if (!state)
+		return [ E('p', {}, _('Recording status unavailable.')) ];
+
+	function refresh() {
+		return getHistory().then(function(next) {
+			dom.content(container, historyControls(container, next));
+		});
+	}
+
+	function action(cmd, label, style) {
+		function run() {
+			return historyCommand(cmd).then(function() {
+				if (cmd === 'mark')
+					ui.addNotification(null, E('p', {}, _('The next sample will be marked. Keep recording for two more minutes.')), 'info');
+			}).catch(function() {
+				ui.addNotification(null, E('p', {}, _('Recording command failed. Check the service and your permissions.')), 'error');
+			}).then(refresh);
+		}
+		return E('button', { 'class': 'btn ' + style, 'click': ui.createHandlerFn(null, function() {
+			if (cmd !== 'clear' || window.confirm(_('Delete both recording windows from memory?')))
+				return run();
+		}) }, label);
+	}
+
+	var items = [
+		E('p', {}, [ state.running ? _('Recording') : _('Stopped'), ' · ', _('%d of 120 samples').format(state.samples) ])
+	];
+	if (L.hasViewPermission()) {
+		items.push(state.running ? action('stop', _('Stop recording'), 'cbi-button-reset')
+			: action('start', _('Start recording'), 'cbi-button-apply'), ' ');
+		if (state.running)
+			items.push(action('mark', _('Mark disruption'), 'cbi-button-action'), ' ');
+	}
+	for (var kind of ['recent', 'event']) {
+		if (kind === 'recent' ? !state.samples : !state.event)
+			continue;
+		var title = kind === 'recent' ? _('Recent samples') : _('Last event');
+		items.push(E('button', { 'class': 'btn cbi-button-action',
+			'click': ui.createHandlerFn(null, showReport, kind, title) }, title), ' ');
+	}
+	if (L.hasViewPermission() && !state.running && (state.samples || state.event))
+		items.push(action('clear', _('Delete recordings'), 'cbi-button-negative'));
+	return items;
+}
+
 return view.extend({
-	render: function() {
+	load: getHistory,
+	render: function(state) {
+		var history = E('div');
+		dom.content(history, historyControls(history, state));
+		poll.add(function() {
+			return getHistory().then(function(next) {
+				if (JSON.stringify(next) !== JSON.stringify(state))
+					dom.content(history, historyControls(history, next));
+				state = next;
+			});
+		}, 10);
 		var content = [
 			E('h2', {}, _('NSS diagnostics')),
 			E('div', { 'class': 'cbi-section' }, [
 				reportRow('nss', _('NSS report'), _('Collect a snapshot of offloading, memory and packet counters.')),
 				reportRow('mesh', _('Mesh report'), _('Collect mesh link and path statistics during a disruption, before restarting Wi-Fi.'))
+			]),
+			E('div', { 'class': 'cbi-section' }, [
+				E('h3', {}, _('Wi-Fi history')),
+				E('p', {}, _('Start before reproducing a problem. Samples stay in RAM for about 20 minutes, even if you close this page. Rebooting stops recording and clears the data.')),
+				E('p', {}, _('A drop in established mesh peers, an OOM kill or a manual mark saves up to 12 samples before and after the event. Mark a stall manually if the link still looks connected.')),
+				history
 			])
 		];
 

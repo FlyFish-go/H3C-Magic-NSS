@@ -1,0 +1,164 @@
+#!/bin/sh
+# A short, volatile history for intermittent Wi-Fi outages. No probes, log
+# scraping, network configuration, client identifiers or flash writes.
+set -f
+umask 077
+export LC_ALL=C
+dir=/var/run/nss-history
+init=/etc/init.d/nss-history
+[ "$#" = 1 ] && [ ! -L "$dir" ] || exit 2
+
+# Each interface is identified only by its numeric ifindex. Aggregate clients
+# in the pipe: never put the original station dump in a file or shell variable.
+stations() {
+	{
+		timeout 2 iw dev "$1" station dump 2>/dev/null && echo "OK"
+	} | awk '
+		$1 == "Station" { peers++ }
+		$1 == "mesh" && $2 == "plink:" { mesh=1; if ($3 == "ESTAB") estab++ }
+		$1 == "authorized:" && $2 == "yes" { auth++ }
+		$1 == "connected" && $2 == "time:" && $3 ~ /^[0-9]+$/ {
+			if (!seen++ || $3+0 < age) age=$3+0
+		}
+		$3 ~ /^[0-9]+$/ && length($3) <= 20 {
+			if ($1 == "rx" && $2 == "packets:") rx+=$3
+			if ($1 == "tx" && $2 == "packets:") tx+=$3
+			if ($1 == "tx" && $2 == "retries:") retries+=$3
+			if ($1 == "tx" && $2 == "failed:") failed+=$3
+		}
+		/^OK$/ { ok=1 }
+		function num(x) { return x == "" ? "-" : sprintf("%.0f",x) }
+		END {
+			if (!ok) { print "?"; exit }
+			printf "%d,%s,%d,%s,%s,%s,%s,%s", peers, mesh ? (estab+0) : "-", auth,
+				num(rx),num(tx),num(retries),num(failed),num(age)
+		}'
+}
+
+sample() {
+	# Only cached counters. Querying firmware for watermarks on a timer is
+	# intrusive, especially during recovery or memory pressure.
+	{
+		date +%s
+		cat /proc/uptime /proc/meminfo /proc/vmstat
+		awk '/^[01]$/ { print "wifi", $1 }' /sys/module/ath11k/parameters/nss_offload
+		cat /sys/kernel/debug/qca-nss-drv/stats/n2h
+	} 2>/dev/null | awk '
+		NR == 1 && /^[0-9]+$/ { epoch=$1 }
+		NR == 2 && $1 ~ /^[0-9]+\.[0-9]+$/ { up=int($1) }
+		$2 ~ /^[0-9]+$/ {
+			if ($1 == "MemAvailable:") mem=$2
+			if ($1 == "Slab:") slab=$2
+			if ($1 == "oom_kill") oom=$2
+			if ($1 == "wifi") wifi=$2
+		}
+		$2 == "=" && $3 ~ /^[0-9]+$/ {
+			if ($1 == "n2h_payload_free_count") free+=$3
+			if ($1 == "n2h_payload_alloc_fails") fails+=$3
+			if ($1 == "n2h_pbuf_def_free_count") pbuf+=$3
+		}
+		function num(x) { return x == "" ? "-" : sprintf("%.0f",x) }
+		END { printf "%s %s %s %s %s %s %s %s %s",num(epoch),num(up),num(mem),num(slab),num(oom),num(wifi),num(free),num(fails),num(pbuf) }'
+	local path idx count=0
+	set +f
+	for path in /sys/class/net/*; do
+		[ -d "$path/phy80211" ] || continue
+		read -r idx <"$path/ifindex" || continue
+		case "$idx" in ''|*[!0-9]*) continue ;; esac
+		[ "$count" -lt 4 ] || { printf ' +'; break; }
+		printf ' %s:%s' "$idx" "$(stations "${path##*/}")"
+		count=$((count + 1))
+	done
+	set -f
+	printf '\n'
+}
+
+# Do not infer a failure from quiet links. An OOM kill, fewer established
+# peers on the same interface or a user mark preserves a separate window.
+reason() {
+	awk '
+		NR == 1 {
+			oom=$5
+			for (i=10;i<=NF;i++) {
+				split($i,a,/[,:]/)
+				if (a[3] ~ /^[0-9]+$/) prev[a[1]]=a[3]
+			}
+			next
+		}
+		oom ~ /^[0-9]+$/ && $5 ~ /^[0-9]+$/ && $5+0 > oom+0 { print "oom"; exit }
+		{
+			for (i=10;i<=NF;i++) {
+				split($i,a,/[,:]/)
+				if ((a[1] in prev) && a[2] ~ /^[0-9]+$/ &&
+					(a[2] == 0 || (a[3] ~ /^[0-9]+$/ && a[3]+0 < prev[a[1]]+0))) {
+					print "mesh"; exit
+				}
+			}
+		}'
+}
+
+record() {
+	local row last event
+	row=$(sample)
+	# Bound RPC replies even on pathological counter values.
+	[ "${#row}" -le 500 ] || row="${row%%:*}:?"
+	last=$(tail -n 1 recent 2>/dev/null)
+	event=
+	if [ -f mark ]; then
+		rm -f mark
+		event=manual
+	elif [ -n "$last" ]; then
+		event=$(printf '%s\n%s\n' "$last" "$row" | reason)
+	fi
+	if [ -n "$event" ] && { [ "$post" -eq 0 ] || [ "$event" = manual ]; }; then
+		tail -n 12 recent >event.new 2>/dev/null || : >event.new
+		printf '# trigger=%s\n' "$event" >>event.new
+		mv event.new event
+		post=13
+	fi
+	if [ "$post" -gt 0 ]; then
+		printf '%s\n' "$row" >>event
+		post=$((post - 1))
+	fi
+	{ tail -n 119 recent 2>/dev/null || :; printf '%s\n' "$row"; } >recent.new && mv recent.new recent
+}
+
+case "$1" in
+	start)
+		mkdir -p "$dir" && touch "$dir/enabled" || exit 1
+		"$init" start || { rm -f "$dir/enabled"; exit 1; }
+		;;
+	stop)
+		rm -f "$dir/enabled" "$dir/mark"
+		"$init" stop
+		;;
+	status)
+		running=false; event=false; samples=0
+		"$init" running >/dev/null 2>&1 && running=true
+		[ -s "$dir/event" ] && event=true
+		[ ! -s "$dir/recent" ] || samples=$(awk 'END {print NR}' "$dir/recent")
+		printf '{"running":%s,"event":%s,"samples":%s}\n' "$running" "$event" "$samples"
+		;;
+	mark)
+		"$init" running >/dev/null 2>&1 && touch "$dir/mark"
+		;;
+	clear)
+		if "$init" running >/dev/null 2>&1; then exit 1; fi
+		rm -f "$dir/recent" "$dir/event" "$dir/mark" "$dir/recent.new" "$dir/event.new"
+		;;
+	recent|event)
+		[ -s "$dir/$1" ] || exit 1
+		echo '# epoch uptime_s available_kB slab_kB oom_kill wifi_nss payload_free alloc_fails pbuf_def_free [ifindex:peers,estab,authorized,rx_packets,tx_packets,retries,failed,min_connected_s] ...'
+		echo '# Counters are cumulative across current peers. - unavailable, ? read error, + more than four interfaces.'
+		cat "$dir/$1"
+		;;
+	run)
+		cd "$dir" || exit 1
+		post=0
+		while [ -f enabled ]; do
+			record || exit 1
+			sleep 10
+		done
+		;;
+	*) exit 2 ;;
+esac

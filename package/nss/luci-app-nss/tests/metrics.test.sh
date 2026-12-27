@@ -377,6 +377,16 @@ const emptyJson = fs.readFileSync(emptyPath, 'utf8');
 const multiJson = fs.readFileSync(multiPath, 'utf8');
 
 Promise.all([
+	...[
+		[ 'active', 1, 1, 1, 'Matches runtime' ],
+		[ 'host', 0, 0, 1, 'Matches runtime' ],
+		[ 'active', 0, 1, 1, 'Runtime differs' ],
+		[ 'host', 0, 1, 0, 'Runtime differs' ],
+		[ 'stalled', 0, 1, 0, 'NSS heartbeat missing' ],
+		[ 'active', -1, 1, 1, 'Wi-Fi state unavailable' ]
+	].map(([state, wifi_offload, nss, wifi, expected]) => runViewTest(
+		state + ': ' + expected, { code: 1 }, { ...baseStatus, state, wifi_offload, requested: { nss, wifi } },
+		({ text, domText }) => { assert.ok(text.includes(expected) && domText.includes(expected)); })),
 	runViewTest('normal ipq50xx metrics', { code: 0, stdout: ipqJson, stderr: '' }, baseStatus, ({ text, bareStrings }) => {
 		assert.ok(text.includes('18.0%'), 'ocm usage pct 18.0%');
 		assert.ok(text.includes('3250'), 'drv_nss_skb_count shown');

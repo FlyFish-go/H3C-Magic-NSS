@@ -141,7 +141,7 @@ run() {
 stubs_honoured=1
 PATH="$root/bin:$PATH" "${NSS_TEST_SH:-sh}" -c 'tc' 2>/dev/null | \
 	grep -q '^STUB$' || stubs_honoured=0
-json_num() { printf '%s' "$1" | tr ',{' '\n\n' | sed -n "s/^\"$2\"://p" | head -1; }
+json_num() { printf '%s' "$1" | tr ',{}' '\n\n\n' | sed -n "s/^\"$2\"://p" | head -1; }
 port_field() { # port_field <json> <ifnum> <key>
 	printf '%s' "$1" | tr '{' '\n' | grep "\"ifnum\":$2," |
 		tr ',' '\n' | sed -n "s/^\"$3\":\([^]}]*\).*/\1/p" | head -1
@@ -149,7 +149,11 @@ port_field() { # port_field <json> <ifnum> <key>
 
 # ---- the port table --------------------------------------------------------
 
+printf "nss.general.enabled='0'\nnss.general.wifi_offload='1'\n" > "$root/uci.out"
 out="$(run -j)"
+check 'NSS preference separate from actual state' 0 "$(json_num "$out" nss)"
+check 'Wi-Fi preference preserved with NSS disabled' 1 "$(json_num "$out" wifi)"
+: > "$root/uci.out"
 
 check 'port: host TX comes from tx_redirect_pkts, not a neighbouring field' \
 	250 "$(port_field "$out" 2 tx_host_pkts)"

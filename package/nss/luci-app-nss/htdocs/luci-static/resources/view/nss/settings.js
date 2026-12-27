@@ -93,11 +93,12 @@ function configureDeniedPortsOption(o) {
 	};
 }
 
-function applyFormDefaults(map, optionsByKey, section_id) {
+function applyFormDefaults(map, optionsByKey, section_id, values) {
+	values = values || MANAGED_DEFAULTS;
 	if (!map || map.readonly)
 		return false;
 
-	var keys = Object.keys(MANAGED_DEFAULTS);
+	var keys = Object.keys(values);
 	for (var i = 0; i < keys.length; i++) {
 		var key = keys[i];
 		var opt = optionsByKey[key];
@@ -105,7 +106,7 @@ function applyFormDefaults(map, optionsByKey, section_id) {
 		if (!elem)
 			continue;
 
-		elem.setValue(MANAGED_DEFAULTS[key]);
+		elem.setValue(values[key]);
 		if (elem.node) {
 			elem.node.setAttribute('data-changed', 'true');
 			elem.node.dispatchEvent(new CustomEvent('widget-change', { bubbles: true }));
@@ -198,6 +199,20 @@ return view.extend({
 		o = s.option(form.Value, 'udp_denied_ports', _('Excluded UDP ports'), help);
 		configureDeniedPortsOption(o);
 		optionsByKey.udp_denied_ports = o;
+
+		// A preset only changes the two form widgets. Retain memory and port policy.
+		function preset(id, label, wifi) {
+			var button = s.option(form.Button, id, label);
+			button.inputtitle = wifi === '1' ? _('Accelerate Ethernet and Wi-Fi') : _('Accelerate Ethernet only');
+			button.inputstyle = 'action';
+			button.parse = function() { return Promise.resolve(); };
+			button.onclick = function(ev, sid) {
+				if (applyFormDefaults(m, optionsByKey, sid, { enabled: '1', wifi_offload: wifi }))
+					ui.addNotification(null, E('p', {}, _('Review the settings, then save, apply and restart the router.')), 'info');
+			};
+		}
+		preset('_wired', _('Troubleshoot Wi-Fi'), '0');
+		preset('_both', _('Full offload'), '1');
 
 		o = s.option(form.Button, '_restore_defaults', _('Restore defaults'));
 		o.inputtitle = _('Restore page defaults…');

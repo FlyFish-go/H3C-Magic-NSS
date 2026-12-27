@@ -60,6 +60,23 @@ function offl(pkts, pct) {
 	return String(pkts) + ' (' + pct + '%)';
 }
 
+function offloadPreference(d) {
+	var r = d.requested;
+	if (!r)
+		return null;
+
+	var target = !r.nss ? _('CPU only') : r.wifi ? _('Ethernet and Wi-Fi') : _('Ethernet only');
+	var live = d.state === 'active';
+	var mismatch = (live !== !!r.nss || (live && d.wifi_offload >= 0 && d.wifi_offload !== r.wifi));
+	if (d.state === 'stalled')
+		return [ target, ' · ', _('NSS heartbeat missing') ];
+	if (mismatch)
+		return [ target, ' · ', _('Runtime differs. If you changed these settings, restart the router. Otherwise check the system log.') ];
+	if (live && d.wifi_offload < 0)
+		return [ target, ' · ', _('Wi-Fi state unavailable') ];
+	return [ target, ' · ', _('Matches runtime') ];
+}
+
 function renderStatus(d) {
 	var cores = (d.cores || []).map(function(c) {
 		return 'core' + c.core + ' ' + c.avg + '%';
@@ -171,6 +188,7 @@ function renderStatus(d) {
 	return E('div', {}, [
 		E('p', {}, stateBadge(d.state)),
 		E('table', { 'class': 'table' }, [
+			d.requested ? row(_('Requested offload'), offloadPreference(d)) : E('tr', { 'style': 'display:none' }),
 			row(_('Firmware'), d.fw_version + ' (fw_mask ' + d.fw_mask + ')'),
 			row(_('Heartbeat'), _('%s pkts/s (NSS→host)').format(d.heartbeat_pps)),
 			row(_('NSS core load'), cores || '-'),

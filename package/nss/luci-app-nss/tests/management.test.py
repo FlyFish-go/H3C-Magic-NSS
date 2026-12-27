@@ -23,12 +23,16 @@ assert menu[network + 'diagnostics']['depends']['acl'] == ['luci-app-nss-diagnos
 assert menu[network + 'settings']['depends']['acl'] == ['luci-app-nss-settings']
 assert acl['luci-app-nss-settings']['write'] == {'uci': ['nss']}
 diag = acl['luci-app-nss-diagnostics']
-assert diag['write'] == {'file': {'/usr/libexec/nss-flush': ['exec']}}
+assert diag['write'] == {'file': {
+    '/usr/libexec/nss-flush': ['exec'],
+    **{'/usr/libexec/nss-history ' + cmd: ['exec'] for cmd in ('start', 'stop', 'mark', 'clear')},
+}}
 assert diag['read']['file'] == {
+    **{'/usr/libexec/nss-history ' + cmd: ['exec'] for cmd in ('status', 'recent', 'event')},
     '/usr/libexec/nss-report nss': ['exec'],
     '/usr/libexec/nss-report mesh': ['exec'],
 }
-for name in ('nss-flush', 'nss-report', 'nss-metrics'):
+for name in ('nss-flush', 'nss-history', 'nss-report', 'nss-metrics'):
     assert (app / 'root/usr/libexec' / name).stat().st_mode & 0o111
 
 with tempfile.TemporaryDirectory() as tmp:

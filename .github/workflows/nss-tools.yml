@@ -76,6 +76,7 @@ jobs:
           set -euo pipefail
           tests=package/nss/luci-app-nss/tests
           python3 "$tests/management.test.py"
+          python3 "$tests/history.test.py"
           node "$tests/settings.test.js"
           bash "$tests/metrics.test.sh"
           busybox ash "$tests/report.test.sh"

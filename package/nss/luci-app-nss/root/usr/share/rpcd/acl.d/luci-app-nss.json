@@ -34,12 +34,19 @@
 			},
 			"file": {
 				"/usr/libexec/nss-report nss": [ "exec" ],
-				"/usr/libexec/nss-report mesh": [ "exec" ]
+				"/usr/libexec/nss-report mesh": [ "exec" ],
+				"/usr/libexec/nss-history status": [ "exec" ],
+				"/usr/libexec/nss-history recent": [ "exec" ],
+				"/usr/libexec/nss-history event": [ "exec" ]
 			}
 		},
 		"write": {
 			"file": {
-				"/usr/libexec/nss-flush": [ "exec" ]
+				"/usr/libexec/nss-flush": [ "exec" ],
+				"/usr/libexec/nss-history start": [ "exec" ],
+				"/usr/libexec/nss-history stop": [ "exec" ],
+				"/usr/libexec/nss-history mark": [ "exec" ],
+				"/usr/libexec/nss-history clear": [ "exec" ]
 			}
 		}
 	}

@@ -361,6 +361,10 @@ koops=$(dmesg 2>/dev/null | grep -cE 'Oops:|BUG:|Kernel panic')
 # --- emit ------------------------------------------------------------------
 
 if [ "$JSON" = 1 ]; then
+	# Expose only the two booleans. Follow nss-dwmac.init when options are absent.
+	want_nss=1; want_wifi=0
+	[ "$(uci -q get nss.general.enabled)" = 0 ] && want_nss=0
+	[ "$(uci -q get nss.general.wifi_offload)" = 1 ] && want_wifi=1
 	pjson=""
 	for line in $(echo "$ports" | tr ' ' ',' ); do
 		# line: ifnum,netdev,started,tx,rx
@@ -416,6 +420,7 @@ if [ "$JSON" = 1 ]; then
 	"heartbeat_pps":$heartbeat,"cores":$cjson,"ports":$pjson,"dsa_nodes":$dnjson,"dsa_ports":$djson,
 	"ecm":{"loaded":$ecm_loaded,"ipv4_accel":$ecm_v4,"ipv6_accel":$ecm_v6,"multicast_accel":$ecm_mc},
 	"modules":{"bridge_mgr":$bridge_mgr,"pppoe":$pppoe_mgr},
+	"requested":{"nss":$want_nss,"wifi":$want_wifi},
 	"wifi_offload":$wifi_offload,"wifili":$wjson,
 	"mesh":{"configured":$mesh_cfg,"offloaded":$mesh_vdev,"fw_capable":$mesh_capable},
 	"kernel_log":{"warns":$kwarns,"oopses":$koops},

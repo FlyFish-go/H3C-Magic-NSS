@@ -453,6 +453,18 @@ async function runTests() {
 		assert.strictEqual(base.store.nss.general.fw_logbuf, '256');
 		assert.strictEqual(base.calls.addNotification.length, 1);
 
+		s.options.mem_profile.setUIElement('general', '256m');
+		s.options.tcp_denied_ports.setUIElement('general', '80 443');
+		for (const [button, expected] of [['_wired', '0'], ['_both', '1']]) {
+			s.options[button].onclick({}, 'general');
+			assert.strictEqual(s.options.enabled.getUIElement('general').getValue(), '1');
+			assert.strictEqual(s.options.wifi_offload.getUIElement('general').getValue(), expected);
+			assert.strictEqual(s.options.mem_profile.getUIElement('general').getValue(), '256m');
+			assert.strictEqual(s.options.tcp_denied_ports.getUIElement('general').getValue(), '80 443');
+			assert.strictEqual(base.calls.save, saveBefore);
+			assert.strictEqual(base.calls.set.length, setBeforeModal);
+		}
+
 		// 4. Readonly mode blocks restore defaults dialog and mutation
 		const ro = createMockLuCI({ nss: { general: { enabled: '0' } } }, { readonly: true });
 		const roLoaded = ro.loadView();
@@ -460,6 +472,7 @@ async function runTests() {
 		const roSec = ro.getMap().sections[0];
 		roSec.options.enabled.setUIElement('general', '0');
 		roSec.options._restore_defaults.onclick({}, 'general');
+		roSec.options._both.onclick({}, 'general');
 		assert.strictEqual(ro.calls.showModal.length, 0);
 		assert.strictEqual(roSec.options.enabled.getUIElement('general').getValue(), '0');
 
