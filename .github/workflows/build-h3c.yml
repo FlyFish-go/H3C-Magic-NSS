@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: "Release name, must match CONFIG_VERSION_CODE in h3c.config (e.g. v0.1.0-pre.7)"
+        description: "Release name, must match CONFIG_VERSION_CODE in h3c.config (e.g. v0.1.0-pre.9)"
         required: true
 
 permissions:
@@ -64,7 +64,7 @@ jobs:
           set -euo pipefail
           # No video packages in these images. Qt5 and Qt6 currently introduce
           # recursive Kconfig dependencies even when neither is selected.
-          sed '/^src-git video /d' feeds.conf.default >feeds.conf
+          cp "$CI_DIR/h3c.feeds" feeds.conf
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
@@ -194,6 +194,8 @@ jobs:
           CONFIG_PACKAGE_luci-i18n-passwall-zh-cn=m
           CONFIG_PACKAGE_luci-app-openclash=m
           CONFIG_PACKAGE_h3c-passwall=m
+          CONFIG_PACKAGE_ua3f=m
+          CONFIG_PACKAGE_UAmask=m
           CONFIG_PACKAGE_chinadns-ng=m
           CONFIG_PACKAGE_dns2socks=m
           CONFIG_PACKAGE_tcping=m
@@ -212,13 +214,15 @@ jobs:
             d=$(find package/feeds -maxdepth 2 -name "$p" | head -1)
             make "$d/compile" -j"$(nproc)" || { make "$d/compile" -j1 V=s 2>&1 | tail -100; exit 1; }
           done
-          make package/h3c/h3c-passwall/compile
-          for p in luci-app-passwall luci-i18n-passwall-zh-cn luci-app-openclash h3c-passwall chinadns-ng dns2socks tcping geoview ipt2socks hysteria v2ray-plugin xray-plugin simple-obfs-client; do
+          for p in h3c-passwall ua3f uamask; do
+            make "package/h3c/$p/compile" -j"$(nproc)" || { make "package/h3c/$p/compile" -j1 V=s 2>&1 | tail -100; exit 1; }
+          done
+          for p in luci-app-passwall luci-i18n-passwall-zh-cn luci-app-openclash h3c-passwall ua3f UAmask chinadns-ng dns2socks tcping geoview ipt2socks hysteria v2ray-plugin xray-plugin simple-obfs-client; do
             f=$(find bin/packages -name "${p}-[0-9]*.apk" | head -1)
             [ -n "$f" ] || { echo "::error::missing $p"; exit 1; }
             cp -v "$f" "$T/packages/"
           done
-          rm -f feeds.conf
+          cp "$CI_DIR/h3c.feeds" feeds.conf
           cp config-release .config
           make package/index
 
@@ -241,7 +245,7 @@ jobs:
           [ -s "$T/openwrt-qualcommax-ipq50xx-h3c_magic-nx54-squashfs-factory-nx54.bin" ] \
             || { echo "::error::missing the NX54 stock-web image"; exit 1; }
           [ -s "$T/packages/packages.adb" ] || { echo "::error::no package index"; exit 1; }
-          for p in kmod-wireguard kmod-batman-adv batctl-default luci-proto-batman-adv luci-app-nss luci-app-passwall luci-app-openclash h3c-passwall libstdcpp6; do
+          for p in kmod-wireguard kmod-batman-adv batctl-default luci-proto-batman-adv luci-app-nss luci-app-passwall luci-app-openclash h3c-passwall ua3f UAmask libstdcpp6; do
             compgen -G "$T/packages/${p}-*.apk" >/dev/null || { echo "::error::$p missing from the repository"; exit 1; }
           done
           ls -la "$T"
